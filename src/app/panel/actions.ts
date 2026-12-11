@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireBusiness } from "@/lib/tenant";
-import { cancelBooking, setBookingOutcome } from "@/lib/bookings";
+import { cancelBooking, setBookingOutcome, undoBookingOutcome } from "@/lib/bookings";
 import { processRefunds } from "@/lib/mercadopago/deposits";
 
 async function ownBooking(bookingId: string) {
@@ -31,5 +31,12 @@ export async function markOutcomeAction(formData: FormData) {
 export async function markWhatsappRemindedAction(bookingId: string) {
   const { business } = await requireBusiness();
   await db.booking.updateMany({ where: { id: bookingId, businessId: business.id }, data: { whatsappRemindedAt: new Date() } });
+  revalidatePath("/panel");
+}
+
+export async function undoOutcomeAction(formData: FormData) {
+  const id = String(formData.get("bookingId"));
+  const { business } = await ownBooking(id);
+  await undoBookingOutcome(id, business.id);
   revalidatePath("/panel");
 }

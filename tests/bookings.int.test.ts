@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { BookingError, cancelBooking, confirmAttendance, createBooking, getDayAvailability, rescheduleBooking, setBookingOutcome } from "@/lib/bookings";
+import { BookingError, cancelBooking, confirmAttendance, createBooking, getDayAvailability, rescheduleBooking, setBookingOutcome, undoBookingOutcome, pendingOutcomes } from "@/lib/bookings";
 import { statsFor } from "@/lib/customers";
 import { createClosure, upcomingClosures } from "@/lib/closures";
 import { localToUtc } from "@/lib/time";
@@ -193,9 +193,10 @@ describe("bookings (integración, DB real)", () => {
     const ns = await createBooking({ ...base, startsAt: at("10:00") });
     const cx = await createBooking({ ...base, startsAt: at("10:30") });
     await createBooking({ ...base, startsAt: at("11:00") });
-    await setBookingOutcome(v1.id, s.business.id, "COMPLETED");
-    await setBookingOutcome(v2.id, s.business.id, "COMPLETED");
-    await setBookingOutcome(ns.id, s.business.id, "NO_SHOW");
+    const after = new Date(at("12:00").getTime() + 3_600_000); // los turnos ya empezaron
+    await setBookingOutcome(v1.id, s.business.id, "COMPLETED", after);
+    await setBookingOutcome(v2.id, s.business.id, "COMPLETED", after);
+    await setBookingOutcome(ns.id, s.business.id, "NO_SHOW", after);
     await cancelBooking({ bookingId: cx.id, by: "business", now: NOW });
     const st = (await statsFor(s.business.id, [v1.customerId], NOW)).get(v1.customerId)!;
     expect(st).toMatchObject({ visits: 2, spentArs: 16000, noShows: 1, cancelled: 1 });
@@ -223,5 +224,31 @@ describe("bookings (integración, DB real)", () => {
   it("cierre: valida fechas", async () => {
     await expect(createClosure({ businessId: s.business.id, timezone: TZ, from: "2026-12-01", to: "2026-12-01", now: NOW })).rejects.toThrow("ya pasó");
     await expect(createClosure({ businessId: s.business.id, timezone: TZ, from: DATE, to: DATE, fromTime: "15:00", toTime: "10:00", now: NOW })).rejects.toThrow("terminar después");
+  });
+
+  it("vino / no vino: desde la hora de inicio (no antes), se puede deshacer, y el aviso cuenta los de días anteriores", async () => {
+    const base = { businessId: s.business.id, serviceId: s.service.id, source: "MANUAL" as const, now: NOW, staffId: s.juan.id };
+    const b = await createBooking({ ...base, startsAt: at("10:00"), customer: customer(1) });
+    // 5 minutos antes de empezar: todavía no
+    await expect(setBookingOutcome(b.id, s.business.id, "NO_SHOW", new Date(at("10:00").getTime() - 5 * 60_000))).rejects.toBeInstanceOf(BookingError);
+    // 15 minutos después de empezar (antes de que termine): sí
+    await setBookingOutcome(b.id, s.business.id, "NO_SHOW", new Date(at("10:00").getTime() + 15 * 60_000));
+    expect((await db.booking.findUniqueOrThrow({ where: { id: b.id } })).status).toBe("NO_SHOW");
+    // Botón equivocado: se deshace y se marca bien
+    await undoBookingOutcome(b.id, s.business.id);
+    expect((await db.booking.findUniqueOrThrow({ where: { id: b.id } })).status).toBe("CONFIRMED");
+    await expect(undoBookingOutcome(b.id, s.business.id)).rejects.toBeInstanceOf(BookingError); // ya está confirmado
+    await expect(undoBookingOutcome(b.id, "otro-negocio")).rejects.toBeInstanceOf(BookingError);
+
+    // Aviso: al día siguiente, este turno (y otro) quedan sin marcar
+    await createBooking({ ...base, startsAt: at("11:00"), customer: customer(2) });
+    const nextDay = localToUtc("2026-12-15", 0, TZ);
+    const p = await pendingOutcomes(s.business.id, nextDay);
+    expect(p.count).toBe(2);
+    expect(p.oldest).toEqual(at("10:00"));
+    // Mismo día: no cuentan (se ven en la agenda de hoy)
+    expect((await pendingOutcomes(s.business.id, localToUtc(DATE, 0, TZ))).count).toBe(0);
+    // Más de 30 días atrás: tampoco (no molestamos con turnos viejísimos)
+    expect((await pendingOutcomes(s.business.id, localToUtc("2027-02-01", 0, TZ))).count).toBe(0);
   });
 });

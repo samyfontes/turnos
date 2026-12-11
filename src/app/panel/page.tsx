@@ -7,10 +7,10 @@ import { requireBusiness } from "@/lib/tenant";
 import { addDays, DATE_RE, formatTime, localDateOf, localToUtc, requestTime } from "@/lib/time";
 import { whatsappLink } from "@/lib/phone";
 import { Alert, Card, LinkButton, ars } from "@/components/ui";
-import { cancelBookingAction, markOutcomeAction } from "./actions";
+import { cancelBookingAction, markOutcomeAction, undoOutcomeAction } from "./actions";
 import { ShareLink } from "./share-link";
 import { RemindButton } from "./remind-button";
-import { manageUrl } from "@/lib/bookings";
+import { manageUrl, pendingOutcomes } from "@/lib/bookings";
 import { whatsappReminderText } from "@/lib/notifications/templates";
 
 export const metadata = { title: "Agenda" };
@@ -44,7 +44,7 @@ async function AgendaPageContent({ searchParams }: PageProps<"/panel">) {
   const to = localToUtc(addDays(date, 1), 0, tz);
 
   const tomorrow = addDays(today, 1);
-  const [bookings, staffCount, tomorrowPending] = await Promise.all([
+  const [bookings, staffCount, tomorrowPending, unmarked] = await Promise.all([
     db.booking.findMany({
       where: { businessId: business.id, startsAt: { gte: from, lt: to } },
       include: { customer: true, service: true, staff: true },
@@ -63,6 +63,8 @@ async function AgendaPageContent({ searchParams }: PageProps<"/panel">) {
           },
         })
       : Promise.resolve(0),
+    // Para el aviso "tenés N turnos de días anteriores sin marcar si vinieron"
+    pendingOutcomes(business.id, localToUtc(today, 0, tz)),
   ]);
   const now = requestTime();
   // Un HOLD vencido ya no ocupa el horario aunque el cron todavía no lo haya liberado
@@ -81,6 +83,19 @@ async function AgendaPageContent({ searchParams }: PageProps<"/panel">) {
       )}
 
       <ShareLink url={publicUrl} businessName={business.name} />
+
+      {unmarked.count > 0 && unmarked.oldest && (
+        <Link
+          href={`/panel?fecha=${localDateOf(unmarked.oldest, tz)}`}
+          className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          <span>
+            ✍️ Tenés <strong>{unmarked.count} {unmarked.count === 1 ? "turno" : "turnos"}</strong> de días anteriores sin marcar si{" "}
+            {unmarked.count === 1 ? "vino" : "vinieron"}. Marcalos así sabés cuántas faltas tenés.
+          </span>
+          <span className="shrink-0 font-semibold">Marcar ›</span>
+        </Link>
+      )}
 
       {tomorrowPending > 0 && (
         <Link href={`/panel?fecha=${tomorrow}`} className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
@@ -117,7 +132,8 @@ async function AgendaPageContent({ searchParams }: PageProps<"/panel">) {
         <ul className="space-y-2">
           {active.map((b) => {
             const st = statusLabel[b.status];
-            const past = b.endsAt.getTime() < now;
+            // Desde la hora de inicio ya se puede marcar si vino; antes, recordar / mover / cancelar
+            const started = b.startsAt.getTime() <= now;
             return (
               <li key={b.id}>
                 <Card className="flex gap-3">
@@ -147,7 +163,7 @@ async function AgendaPageContent({ searchParams }: PageProps<"/panel">) {
                       {staffCount > 1 && <> · con {b.staff.name}</>}
                     </p>
                     <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                      {b.status === "CONFIRMED" && !past && !b.customerConfirmedAt && (
+                      {b.status === "CONFIRMED" && !started && !b.customerConfirmedAt && (
                         <RemindButton
                           bookingId={b.id}
                           reminded={Boolean(b.whatsappRemindedAt)}
@@ -168,7 +184,7 @@ async function AgendaPageContent({ searchParams }: PageProps<"/panel">) {
                       <a href={whatsappLink(b.customer.phone, `Hola ${b.customer.name}! Te escribo de ${business.name} por tu turno de las ${formatTime(b.startsAt, tz)}.`)} target="_blank" className="rounded-md border border-neutral-300 px-2 py-1 font-medium">
                         WhatsApp
                       </a>
-                      {b.status === "CONFIRMED" && past && (
+                      {b.status === "CONFIRMED" && started && (
                         <>
                           <form action={markOutcomeAction}>
                             <input type="hidden" name="bookingId" value={b.id} />
@@ -182,12 +198,18 @@ async function AgendaPageContent({ searchParams }: PageProps<"/panel">) {
                           </form>
                         </>
                       )}
-                      {b.status === "CONFIRMED" && !past && (
+                      {(b.status === "COMPLETED" || b.status === "NO_SHOW") && (
+                        <form action={undoOutcomeAction}>
+                          <input type="hidden" name="bookingId" value={b.id} />
+                          <button className="px-1 py-1 text-neutral-400 underline">Deshacer</button>
+                        </form>
+                      )}
+                      {b.status === "CONFIRMED" && !started && (
                         <Link href={`/panel/turnos/${b.id}/mover`} className="rounded-md border border-neutral-300 px-2 py-1 font-medium">
                           Mover
                         </Link>
                       )}
-                      {b.status === "CONFIRMED" && !past && (
+                      {b.status === "CONFIRMED" && !started && (
                         <form action={cancelBookingAction} title={b.depositArs > 0 ? "Se le devuelve la seña al cliente" : undefined}>
                           <input type="hidden" name="bookingId" value={b.id} />
                           <button className="rounded-md border border-red-200 px-2 py-1 font-medium text-red-700">Cancelar</button>

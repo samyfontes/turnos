@@ -447,12 +447,36 @@ export async function confirmAttendance(bookingId: string, now = new Date()) {
   return db.booking.update({ where: { id: bookingId }, data: { customerConfirmedAt: now } });
 }
 
-export async function setBookingOutcome(bookingId: string, businessId: string, status: "COMPLETED" | "NO_SHOW") {
+/** "Vino" / "No vino". Se puede desde la hora de inicio (a los 15 min ya se sabe si no vino), no antes. */
+export async function setBookingOutcome(bookingId: string, businessId: string, status: "COMPLETED" | "NO_SHOW", now = new Date()) {
   const res = await db.booking.updateMany({
-    where: { id: bookingId, businessId, status: "CONFIRMED" },
+    where: { id: bookingId, businessId, status: "CONFIRMED", startsAt: { lte: now } },
     data: { status },
   });
   if (res.count === 0) throw new BookingError("INVALID", "No se pudo actualizar el turno");
+}
+
+/** Deshacer "Vino" / "No vino" (se tocó el botón equivocado): vuelve a confirmado. */
+export async function undoBookingOutcome(bookingId: string, businessId: string) {
+  const res = await db.booking.updateMany({
+    where: { id: bookingId, businessId, status: { in: ["COMPLETED", "NO_SHOW"] } },
+    data: { status: "CONFIRMED" },
+  });
+  if (res.count === 0) throw new BookingError("INVALID", "No se pudo actualizar el turno");
+}
+
+/** Turnos de días anteriores (últimos 30) que quedaron sin marcar si vinieron. */
+export async function pendingOutcomes(businessId: string, todayStart: Date) {
+  const where = {
+    businessId,
+    status: "CONFIRMED" as const,
+    startsAt: { lt: todayStart, gte: new Date(todayStart.getTime() - 30 * 86_400_000) },
+  };
+  const [count, oldest] = await Promise.all([
+    db.booking.count({ where }),
+    db.booking.findFirst({ where, orderBy: { startsAt: "asc" }, select: { startsAt: true } }),
+  ]);
+  return { count, oldest: oldest?.startsAt ?? null };
 }
 
 /** Cron: libera HOLDs vencidos (señas no pagadas). */
