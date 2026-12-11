@@ -17,8 +17,8 @@ import {
   type Line,
 } from "@/lib/statements";
 import { localDateOf } from "@/lib/time";
-import { generateAction, generateAllAction, markPaidStatementAction, markSentAction, voidAction } from "./actions";
-import { PlanForm, SendEmailButton } from "./forms";
+import { generateAction, generateAllAction, markPaidStatementAction, markSentAction, unmarkPaidAction, voidAction } from "./actions";
+import { ConfirmButton, PlanForm, SendEmailButton } from "./forms";
 
 export const metadata = { title: "Facturación", robots: { index: false } };
 
@@ -173,14 +173,34 @@ async function FacturacionContent({ searchParams }: PageProps<"/admin/facturacio
                       {st.status !== "PAID" && (
                         <form action={markPaidStatementAction} title="Extiende la suscripción un mes">
                           <input type="hidden" name="statementId" value={st.id} />
-                          <button className="rounded-md border border-emerald-300 px-2 py-1 font-medium text-emerald-800">Marcar pagada</button>
+                          <ConfirmButton
+                            message={`¿Marcar como pagada la liquidación de ${business.name} por ${ars(st.totalArs)}?${st.totalArs > 0 ? " Se le suma un mes a su suscripción." : ""}`}
+                            className="rounded-md border border-emerald-300 px-2 py-1 font-medium text-emerald-800"
+                          >
+                            Marcar pagada
+                          </ConfirmButton>
                         </form>
                       )}
-                      {st.status === "PAID" && st.paidAt && <span className="text-emerald-700">Pagó el {localDateOf(st.paidAt, TZ).split("-").reverse().join("/")}</span>}
+                      {st.status === "PAID" && st.paidAt && (
+                        <>
+                          <span className="text-emerald-700">Pagó el {localDateOf(st.paidAt, TZ).split("-").reverse().join("/")}</span>
+                          <form action={unmarkPaidAction}>
+                            <input type="hidden" name="statementId" value={st.id} />
+                            <ConfirmButton
+                              message={`¿Deshacer el pago de ${business.name}? La liquidación vuelve a "${st.sentAt ? "Enviada" : "Borrador"}" y se le saca el mes que se le había sumado.`}
+                              className="px-1 text-neutral-400 underline"
+                            >
+                              Deshacer pago
+                            </ConfirmButton>
+                          </form>
+                        </>
+                      )}
                       {st.status !== "PAID" && (
                         <form action={voidAction}>
                           <input type="hidden" name="statementId" value={st.id} />
-                          <button className="px-1 text-neutral-400 underline">Anular</button>
+                          <ConfirmButton message={`¿Anular la liquidación de ${business.name}? Después podés generarla de nuevo.`} className="px-1 text-neutral-400 underline">
+                            Anular
+                          </ConfirmButton>
                         </form>
                       )}
                     </>

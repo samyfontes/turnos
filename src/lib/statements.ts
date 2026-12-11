@@ -264,13 +264,53 @@ export async function markStatementSent(id: string, now = new Date()) {
   await db.statement.updateMany({ where: { id, status: "DRAFT" }, data: { status: "SENT", sentAt: now } });
 }
 
-/** Pagada: registra la fecha y extiende la suscripción un mes. Idempotente. */
+/** Pagada: registra la fecha y extiende la suscripción un mes. Guarda cómo estaba la suscripción para poder deshacer. Idempotente. */
 export async function markStatementPaid(id: string, now = new Date()) {
-  const res = await db.statement.updateMany({ where: { id, status: { in: ["DRAFT", "SENT"] } }, data: { status: "PAID", paidAt: now } });
-  if (res.count === 0) return false;
-  const st = await db.statement.findUniqueOrThrow({ where: { id } });
-  if (st.totalArs > 0) await markPaid(st.businessId, 1, now);
-  return true;
+  const st = await db.statement.findUnique({ where: { id } });
+  if (!st || (st.status !== "DRAFT" && st.status !== "SENT")) return false;
+  const before = await db.subscription.findUnique({ where: { businessId: st.businessId } });
+  const after = st.totalArs > 0 ? await markPaid(st.businessId, 1, now) : null;
+  const res = await db.statement.updateMany({
+    where: { id, status: { in: ["DRAFT", "SENT"] } },
+    data: {
+      status: "PAID",
+      paidAt: now,
+      prevSubStatus: after ? (before?.status ?? null) : null,
+      prevPeriodEnd: after ? (before?.currentPeriodEnd ?? null) : null,
+      paidPeriodEnd: after?.currentPeriodEnd ?? null,
+    },
+  });
+  return res.count > 0;
+}
+
+/**
+ * Deshacer "pagada" (te equivocaste de negocio, el pago rebotó…): vuelve a Enviada (o Borrador si nunca se envió)
+ * y le saca a la suscripción el mes que había sumado. Si después se registraron otros pagos, solo resta ese mes.
+ */
+export async function unmarkStatementPaid(id: string) {
+  return db.$transaction(async (tx) => {
+    const st = await tx.statement.findUnique({ where: { id } });
+    if (!st || st.status !== "PAID") return false;
+    if (st.paidPeriodEnd) {
+      const sub = await tx.subscription.findUnique({ where: { businessId: st.businessId } });
+      if (sub?.currentPeriodEnd && sub.currentPeriodEnd.getTime() === st.paidPeriodEnd.getTime()) {
+        // Nada cambió desde este pago: vuelve exactamente a como estaba
+        await tx.subscription.update({
+          where: { businessId: st.businessId },
+          data: { status: st.prevSubStatus ?? sub.status, currentPeriodEnd: st.prevPeriodEnd },
+        });
+      } else if (sub?.currentPeriodEnd) {
+        const back = new Date(sub.currentPeriodEnd);
+        back.setMonth(back.getMonth() - 1);
+        await tx.subscription.update({ where: { businessId: st.businessId }, data: { currentPeriodEnd: back } });
+      }
+    }
+    await tx.statement.update({
+      where: { id },
+      data: { status: st.sentAt ? "SENT" : "DRAFT", paidAt: null, prevSubStatus: null, prevPeriodEnd: null, paidPeriodEnd: null },
+    });
+    return true;
+  });
 }
 
 export async function voidStatement(id: string) {

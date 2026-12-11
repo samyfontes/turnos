@@ -9,7 +9,7 @@ vi.mock("@/lib/notifications/channels/email", () => ({
   }),
 }));
 
-const { computeCharges, generateStatement, markStatementPaid, periodRange, sendStatement, statementUrl, usageFor, voidStatement } = await import("@/lib/statements");
+const { computeCharges, generateStatement, markStatementPaid, periodRange, sendStatement, statementUrl, unmarkStatementPaid, usageFor, voidStatement } = await import("@/lib/statements");
 const { verifyStatementToken, createBookingToken, verifyBookingToken } = await import("@/lib/signed-links");
 const { localToUtc } = await import("@/lib/time");
 
@@ -146,5 +146,45 @@ describe("liquidaciones (DB real)", () => {
     expect(verifyStatementToken(token)).toBe(st.id);
     expect(verifyBookingToken(token)).not.toBe(st.id);
     expect(verifyStatementToken(createBookingToken(st.id))).toBeNull();
+  });
+
+  it("deshacer pago: vuelve a Enviada y la suscripción queda exactamente como estaba", async () => {
+    await db.subscription.update({ where: { businessId }, data: { status: "ACTIVE", currentPeriodEnd: new Date("2026-12-20T03:00:00Z") } });
+    const st = await generateStatement(businessId, PERIOD);
+    await sendStatement(st.id);
+    await markStatementPaid(st.id, new Date("2026-12-05T12:00:00Z"));
+    expect((await db.subscription.findUniqueOrThrow({ where: { businessId } })).currentPeriodEnd!.toISOString().slice(0, 10)).toBe("2027-01-20");
+
+    expect(await unmarkStatementPaid(st.id)).toBe(true);
+    const back = await db.statement.findUniqueOrThrow({ where: { id: st.id } });
+    expect(back.status).toBe("SENT");
+    expect(back.paidAt).toBeNull();
+    const sub = await db.subscription.findUniqueOrThrow({ where: { businessId } });
+    expect(sub.status).toBe("ACTIVE");
+    expect(sub.currentPeriodEnd!.toISOString()).toBe("2026-12-20T03:00:00.000Z");
+    expect(await unmarkStatementPaid(st.id)).toBe(false); // ya no está pagada
+
+    // Se puede volver a marcar
+    expect(await markStatementPaid(st.id, new Date("2026-12-06T12:00:00Z"))).toBe(true);
+  });
+
+  it("deshacer pago desde la prueba: vuelve a prueba; si hubo otro pago después, solo resta un mes", async () => {
+    const st = await generateStatement(businessId, PERIOD); // la suscripción está en TRIAL
+    await markStatementPaid(st.id, new Date("2026-12-05T12:00:00Z"));
+    await unmarkStatementPaid(st.id);
+    const sub = await db.subscription.findUniqueOrThrow({ where: { businessId } });
+    expect(sub.status).toBe("TRIAL");
+    expect(sub.currentPeriodEnd).toBeNull();
+
+    // Pago, después otro mes registrado a mano, y recién ahí se deshace el primero
+    await markStatementPaid(st.id, new Date("2026-12-05T12:00:00Z"));
+    const { markPaid } = await import("@/lib/admin");
+    await markPaid(businessId, 1, new Date("2026-12-06T12:00:00Z"));
+    const twoMonths = (await db.subscription.findUniqueOrThrow({ where: { businessId } })).currentPeriodEnd!;
+    await unmarkStatementPaid(st.id);
+    const after = (await db.subscription.findUniqueOrThrow({ where: { businessId } })).currentPeriodEnd!;
+    const expected = new Date(twoMonths);
+    expected.setMonth(expected.getMonth() - 1);
+    expect(after.getTime()).toBe(expected.getTime());
   });
 });

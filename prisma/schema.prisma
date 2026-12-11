@@ -446,25 +446,30 @@ enum StatementStatus {
 /// Liquidación mensual de un negocio: lo que corresponde cobrarle, con detalle. Los números quedan congelados al generarla.
 /// No es la factura legal (esa se emite en ARCA); es el detalle que se le manda al negocio.
 model Statement {
-  id         String          @id @default(cuid())
+  id            String              @id @default(cuid())
   /// Número correlativo para mostrar (L-0001)
-  number     Int             @unique @default(autoincrement())
-  businessId String
+  number        Int                 @unique @default(autoincrement())
+  businessId    String
   /// Mes liquidado, YYYY-MM (hora de Mendoza)
-  period     String
-  status     StatementStatus @default(DRAFT)
-  plan       BillingPlan
+  period        String
+  status        StatementStatus     @default(DRAFT)
+  plan          BillingPlan
   /// [{ label, detail?, qty, unitArs, amountArs }]
-  lines      Json
+  lines         Json
   /// Métricas del mes (turnos, avisos, faltas…), para mostrar
-  metrics    Json
-  totalArs   Int
-  dueAt      DateTime        @db.Timestamptz(3)
-  sentAt     DateTime?       @db.Timestamptz(3)
-  paidAt     DateTime?       @db.Timestamptz(3)
-  createdAt  DateTime        @default(now())
-  updatedAt  DateTime        @updatedAt
-  business   Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  metrics       Json
+  totalArs      Int
+  dueAt         DateTime            @db.Timestamptz(3)
+  sentAt        DateTime?           @db.Timestamptz(3)
+  paidAt        DateTime?           @db.Timestamptz(3)
+  /// Cómo estaba la suscripción antes de marcarla pagada (para poder deshacer)
+  prevSubStatus SubscriptionStatus?
+  prevPeriodEnd DateTime?           @db.Timestamptz(3)
+  /// Vencimiento que dejó este pago (si sigue igual al deshacer, se restaura lo anterior)
+  paidPeriodEnd DateTime?           @db.Timestamptz(3)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  business      Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@unique([businessId, period])
 }

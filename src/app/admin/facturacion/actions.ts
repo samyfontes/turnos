@@ -10,6 +10,7 @@ import {
   PERIOD_RE,
   sendStatement,
   StatementError,
+  unmarkStatementPaid,
   updatePlan,
   voidStatement,
 } from "@/lib/statements";
@@ -80,4 +81,8 @@ export async function updatePlanAction(_: AdminState, formData: FormData): Promi
       discountUntil: /^\d{4}-\d{2}-\d{2}$/.test(until) ? localToUtc(until, 0, "America/Argentina/Mendoza") : null,
     });
   }, "Plan guardado");
+}
+
+export async function unmarkPaidAction(formData: FormData) {
+  await run(() => unmarkStatementPaid(id.parse(formData.get("statementId"))));
 }

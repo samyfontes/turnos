@@ -79,3 +79,17 @@ export function SendEmailButton({ statementId }: { statementId: string }) {
     </ActionForm>
   );
 }
+
+/** Botón de form con confirmación ("¿Seguro?") para acciones que tocan plata o estado. */
+export function ConfirmButton({ message, className, children }: { message: string; className: string; children: React.ReactNode }) {
+  return (
+    <button
+      className={className}
+      onClick={(e) => {
+        if (!window.confirm(message)) e.preventDefault();
+      }}
+    >
+      {children}
+    </button>
+  );
+}

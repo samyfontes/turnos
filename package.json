@@ -12,7 +12,8 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:seed:billing": "tsx prisma/seed-billing.ts"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",
