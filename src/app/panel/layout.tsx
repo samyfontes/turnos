@@ -9,7 +9,7 @@ import { billingState } from "@/lib/billing";
 /** Parte del header que depende de la sesión: va detrás de Suspense para no bloquear el layout. */
 async function BusinessBar() {
   await io(); // lo que sigue (DB, reloj) es por request: fuera del static shell
-  const { business } = await requireBusiness();
+  const { business, isAdmin } = await requireBusiness();
   const sub = business.subscription;
   const now = requestTime();
   const billing = billingState(sub, new Date(now));
@@ -27,6 +27,11 @@ async function BusinessBar() {
           <span className="rounded-full bg-red-100 px-2 py-1 font-medium text-red-700">
             {billing === "TRIAL_EXPIRED" ? "Prueba vencida" : "Pago vencido"}
           </span>
+        )}
+        {isAdmin && (
+          <Link href="/admin" className="rounded-full bg-neutral-900 px-2 py-1 font-medium text-white">
+            Admin
+          </Link>
         )}
         <a href={`/${business.slug}`} target="_blank" className="rounded-full border border-neutral-300 px-2 py-1 font-medium">
           Ver mi página ↗

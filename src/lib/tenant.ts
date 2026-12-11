@@ -3,6 +3,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { db } from "./db";
 import { requireUser } from "./auth";
+import { isAdminEmail } from "./admin";
 
 /** Usuario logueado + su negocio. Redirige a login u onboarding si falta algo. */
 export const requireBusiness = cache(async () => {
@@ -12,8 +13,9 @@ export const requireBusiness = cache(async () => {
     orderBy: { createdAt: "asc" },
     include: { business: { include: { subscription: true } } },
   });
-  if (!membership) redirect("/onboarding");
-  return { user, business: membership.business, role: membership.role };
+  // El dueño del sistema (ADMIN_EMAILS) sin barbería propia va a su tablero, no a "creá tu barbería"
+  if (!membership) redirect(isAdminEmail(user.email) ? "/admin" : "/onboarding");
+  return { user, business: membership.business, role: membership.role, isAdmin: isAdminEmail(user.email) };
 });
 
 /** Para server actions: misma verificación, y solo dueños pueden configurar. */

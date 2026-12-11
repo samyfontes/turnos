@@ -6,6 +6,9 @@ import { SubmitButton } from "@/components/submit-button";
 import { whatsappLink } from "@/lib/phone";
 import { requestTime } from "@/lib/time";
 import { extendTrialAction, markPaidAction, setPriceAction } from "./actions";
+import Link from "next/link";
+import { db } from "@/lib/db";
+import { LogoutButton } from "../panel/ajustes/logout-button";
 import { BRAND_NAME } from "@/lib/brand";
 
 export const metadata = { title: "Admin", robots: { index: false } };
@@ -46,13 +49,31 @@ function Stat({ label, value, hint }: { label: string; value: string | number; h
 
 async function AdminContent() {
   await io(); // lo que sigue (sesión, DB, reloj) es por request
-  await requireAdmin();
-  const { rows, totals } = await getAdminOverview();
+  const admin = await requireAdmin();
+  const [{ rows, totals }, ownBusiness] = await Promise.all([
+    getAdminOverview(),
+    db.membership.findFirst({ where: { userId: admin.id }, select: { business: { select: { name: true } } } }),
+  ]);
   const now = requestTime();
   const appUrl = process.env.APP_URL ?? "";
 
   return (
     <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <p className="text-neutral-500">{admin.email}</p>
+        <div className="flex gap-2">
+          {ownBusiness ? (
+            <Link href="/panel" className="rounded-full border border-neutral-300 px-3 py-1.5 font-medium">
+              Ir a mi panel ({ownBusiness.business.name})
+            </Link>
+          ) : (
+            <Link href="/onboarding" className="rounded-full border border-neutral-300 px-3 py-1.5 font-medium">
+              Crear barbería de prueba
+            </Link>
+          )}
+          <LogoutButton />
+        </div>
+      </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Negocios" value={totals.businesses} hint={`${totals.trial} en prueba`} />
         <Stat label="Pagando" value={totals.paying} hint={totals.overdue ? `${totals.overdue} vencidos` : undefined} />
