@@ -3,7 +3,7 @@ import { io } from "next/cache";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/ui";
 import { db } from "@/lib/db";
-import { requireBusiness } from "@/lib/tenant";
+import { requireOwnerPage } from "@/lib/tenant";
 import { Card, PageHeader, ars } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { createService, toggleService, updateService } from "./actions";
@@ -64,7 +64,7 @@ function ServiceFields({
 
 async function ServiciosPageContent() {
   await io(); // lo que sigue (DB, reloj) es por request: fuera del static shell
-  const { business } = await requireBusiness();
+  const { business } = await requireOwnerPage();
   const [services, staff, mpConnected] = await Promise.all([
     db.service.findMany({
       where: { businessId: business.id },

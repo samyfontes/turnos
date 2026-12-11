@@ -5,23 +5,27 @@ import { Card, PageHeader, PageSkeleton, ars } from "@/components/ui";
 import { db } from "@/lib/db";
 import { searchCustomers, statsFor } from "@/lib/customers";
 import { requireBusiness } from "@/lib/tenant";
+import { customerWhere } from "@/lib/team";
 import { formatDateTime, requestTime } from "@/lib/time";
 
 export const metadata = { title: "Clientes" };
 
 async function ClientesPageContent({ searchParams }: PageProps<"/panel/clientes">) {
   await io(); // lo que sigue (DB, reloj) es por request: fuera del static shell
-  const { business } = await requireBusiness();
+  const { business, scope } = await requireBusiness();
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.slice(0, 80) : "";
   const now = new Date(requestTime());
-  const [customers, total] = await Promise.all([searchCustomers(business.id, q), db.customer.count({ where: { businessId: business.id } })]);
-  const stats = await statsFor(business.id, customers.map((c) => c.id), now);
+  const [customers, total] = await Promise.all([
+    searchCustomers(business.id, q, 50, scope),
+    db.customer.count({ where: { businessId: business.id, ...customerWhere(scope) } }),
+  ]);
+  const stats = await statsFor(business.id, customers.map((c) => c.id), now, scope);
   const tz = business.timezone;
 
   return (
     <div>
-      <PageHeader title="Clientes" subtitle={`${total} en total. Se agregan solos cuando reservan.`} />
+      <PageHeader title="Clientes" subtitle={scope.staffId ? `${total} que atendiste vos.` : `${total} en total. Se agregan solos cuando reservan.`} />
       <form className="mb-4 flex gap-2" role="search">
         <input className="field flex-1" name="q" defaultValue={q} placeholder="Buscar por nombre o teléfono" autoComplete="off" />
         <button className="rounded-lg border border-neutral-300 px-3 text-sm font-medium">Buscar</button>

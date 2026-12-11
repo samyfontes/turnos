@@ -2,12 +2,14 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireBusiness } from "@/lib/tenant";
+import { bookingWhere } from "@/lib/team";
 import { cancelBooking, setBookingOutcome, undoBookingOutcome } from "@/lib/bookings";
 import { processRefunds } from "@/lib/mercadopago/deposits";
 
+/** El turno es del negocio y, si es un barbero sin "ver todo", suyo. */
 async function ownBooking(bookingId: string) {
-  const { business, user } = await requireBusiness();
-  const b = await db.booking.findFirst({ where: { id: bookingId, businessId: business.id }, select: { id: true } });
+  const { business, user, scope } = await requireBusiness();
+  const b = await db.booking.findFirst({ where: { id: bookingId, businessId: business.id, ...bookingWhere(scope) }, select: { id: true } });
   if (!b) throw new Error("Turno no encontrado");
   return { business, user };
 }
@@ -29,8 +31,8 @@ export async function markOutcomeAction(formData: FormData) {
 }
 
 export async function markWhatsappRemindedAction(bookingId: string) {
-  const { business } = await requireBusiness();
-  await db.booking.updateMany({ where: { id: bookingId, businessId: business.id }, data: { whatsappRemindedAt: new Date() } });
+  const { business, scope } = await requireBusiness();
+  await db.booking.updateMany({ where: { id: bookingId, businessId: business.id, ...bookingWhere(scope) }, data: { whatsappRemindedAt: new Date() } });
   revalidatePath("/panel");
 }
 

@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { statsFor } from "@/lib/customers";
 import { whatsappLink } from "@/lib/phone";
 import { requireBusiness } from "@/lib/tenant";
+import { bookingWhere, customerWhere } from "@/lib/team";
 import { formatDateTime, localDateOf, requestTime } from "@/lib/time";
 import { CustomerForm } from "./customer-form";
 
@@ -22,15 +23,15 @@ const statusText: Record<string, { text: string; cls: string }> = {
 
 async function ClientePageContent({ params }: PageProps<"/panel/clientes/[id]">) {
   await io(); // lo que sigue (DB, reloj) es por request: fuera del static shell
-  const { business } = await requireBusiness();
+  const { business, scope } = await requireBusiness();
   const { id } = await params;
-  const c = await db.customer.findFirst({ where: { id, businessId: business.id } });
+  const c = await db.customer.findFirst({ where: { id, businessId: business.id, ...customerWhere(scope) } });
   if (!c) notFound();
   const now = new Date(requestTime());
   const [stats, bookings] = await Promise.all([
-    statsFor(business.id, [c.id], now).then((m) => m.get(c.id)!),
+    statsFor(business.id, [c.id], now, scope).then((m) => m.get(c.id)!),
     db.booking.findMany({
-      where: { businessId: business.id, customerId: c.id },
+      where: { businessId: business.id, ...bookingWhere(scope), customerId: c.id },
       orderBy: { startsAt: "desc" },
       take: 100,
       include: { service: { select: { name: true } }, staff: { select: { name: true } } },

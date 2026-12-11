@@ -7,7 +7,8 @@ import { formatRanges } from "@/lib/hours";
 import { localDateOf, addDays, weekdayName } from "@/lib/time";
 import { Card, PageHeader } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
-import { addStaff, addTimeOff, closeHoliday, removeClosure, removeTimeOff, toggleStaff } from "./actions";
+import { addStaff, addTimeOff, cancelInviteAction, closeHoliday, removeClosure, removeTimeOff, setStaffSeeAllAction, toggleStaff } from "./actions";
+import { InviteForm, RevokeButton } from "./access-forms";
 import { ClosureForm } from "./closure-form";
 import { upcomingClosures } from "@/lib/closures";
 import { upcomingHolidays } from "@/lib/holidays";
@@ -22,11 +23,11 @@ const ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 async function EquipoPageContent() {
   await io(); // lo que sigue (DB, reloj) es por request: fuera del static shell
-  const { business } = await requireBusiness();
+  const { business, isOwner, ownStaff, user } = await requireBusiness();
   const tz = business.timezone;
   const now = new Date();
   const today = localDateOf(now, tz);
-  const closures = await upcomingClosures(business.id, now);
+  const closures = isOwner ? await upcomingClosures(business.id, now) : [];
   const closedDays = new Set<string>();
   for (const c of closures) {
     // Días cerrados enteros (para no ofrecer de nuevo ese feriado)
@@ -47,17 +48,51 @@ async function EquipoPageContent() {
     return hours ? `${days} ${hours}` : days;
   };
   const staff = await db.staff.findMany({
-    where: { businessId: business.id },
+    // El barbero ve solo su ficha
+    where: { businessId: business.id, ...(isOwner ? {} : { id: ownStaff?.id ?? "-" }) },
     orderBy: [{ active: "desc" }, { sortOrder: "asc" }],
     include: {
       workingHours: { orderBy: { startMinute: "asc" } },
       timeOff: { where: { endsAt: { gt: new Date() } }, orderBy: { startsAt: "asc" } },
+      user: { select: { email: true } },
+      invites: { where: { acceptedAt: null }, orderBy: { createdAt: "desc" }, take: 1 },
     },
   });
+  const withAccess = staff.filter((s) => s.userId && s.userId !== user.id).length;
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Equipo y horarios" subtitle="Quién atiende y cuándo. Para turno partido: 09:00-13:00, 16:00-20:00" />
+      {isOwner ? (
+        <PageHeader title="Equipo y horarios" subtitle="Quién atiende y cuándo. Para turno partido: 09:00-13:00, 16:00-20:00" />
+      ) : (
+        <PageHeader title="Mi horario" subtitle="Tu horario lo arma el dueño. Acá podés bloquear días que no vas a estar." />
+      )}
+      {isOwner && (
+        <Card>
+          <h2 className="font-semibold">Acceso de tu equipo a la app</h2>
+          <p className="mt-1 text-sm text-neutral-500">
+            Invitá a cada barbero con su email (abajo, en su tarjeta). Ve sus turnos, marca si vinieron, carga turnos y bloquea sus días. No ve
+            servicios, precios del local, ajustes ni tu plan.
+            {withAccess > 0 && ` Hoy ${withAccess === 1 ? "1 barbero tiene" : `${withAccess} barberos tienen`} acceso.`}
+          </p>
+          <form action={setStaffSeeAllAction} className="mt-3 flex items-start justify-between gap-3 rounded-lg bg-neutral-50 p-3">
+            <span className="text-sm">
+              <span className="block font-medium">{business.staffSeeAll ? "Ven la agenda y los clientes de todos" : "Cada uno ve solo sus turnos y sus clientes"}</span>
+              <span className="block text-xs text-neutral-500">
+                {business.staffSeeAll
+                  ? "Sirve si alguien atiende el teléfono o la recepción. Ojo: ven los teléfonos de todos tus clientes."
+                  : "Así nadie se lleva la lista de clientes del local."}
+              </span>
+            </span>
+            <input type="hidden" name="seeAll" value={business.staffSeeAll ? "0" : "1"} />
+            <button className="shrink-0 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium">
+              {business.staffSeeAll ? "Que vean solo lo suyo" : "Que vean todo"}
+            </button>
+          </form>
+        </Card>
+      )}
+      {!isOwner && staff.length === 0 && <Card className="text-sm text-neutral-500">Tu usuario no está vinculado a ningún barbero. Avisale al dueño.</Card>}
+      {isOwner && (
       <Card>
         <h2 className="font-semibold">Feriados y cierres del local</h2>
         <p className="mb-3 text-sm text-neutral-500">Esos días nadie puede reservar, con ningún barbero.</p>
@@ -115,23 +150,40 @@ async function EquipoPageContent() {
         )}
         <ClosureForm today={today} />
       </Card>
+      )}
       {staff.map((s) => (
         <Card key={s.id} className={s.active ? "" : "opacity-60"}>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-semibold">{s.name} {!s.active && <span className="text-xs font-normal">(inactivo)</span>}</h2>
-            <form action={toggleStaff}>
-              <input type="hidden" name="id" value={s.id} />
-              <button className="text-sm text-neutral-500 underline">{s.active ? "Desactivar" : "Activar"}</button>
-            </form>
+            {isOwner && (
+              <form action={toggleStaff}>
+                <input type="hidden" name="id" value={s.id} />
+                <button className="text-sm text-neutral-500 underline">{s.active ? "Desactivar" : "Activar"}</button>
+              </form>
+            )}
           </div>
-          <HoursForm
-            staffId={s.id}
-            days={ORDER.map((d) => ({
-              weekday: d,
-              name: weekdayName(d),
-              value: formatRanges(s.workingHours.filter((h) => h.weekday === d)),
-            }))}
-          />
+          {isOwner ? (
+            <HoursForm
+              staffId={s.id}
+              days={ORDER.map((d) => ({
+                weekday: d,
+                name: weekdayName(d),
+                value: formatRanges(s.workingHours.filter((h) => h.weekday === d)),
+              }))}
+            />
+          ) : (
+            <ul className="space-y-1 text-sm">
+              {ORDER.map((d) => {
+                const r = formatRanges(s.workingHours.filter((h) => h.weekday === d));
+                return (
+                  <li key={d} className="flex justify-between gap-3 rounded-lg bg-neutral-50 px-3 py-1.5">
+                    <span className="capitalize">{weekdayName(d)}</span>
+                    <span className={r ? "font-medium" : "text-neutral-400"}>{r || "No trabaja"}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           <div className="mt-5 border-t border-neutral-100 pt-4">
             <h3 className="mb-2 text-sm font-semibold">Francos y vacaciones</h3>
             {s.timeOff.length > 0 && (
@@ -159,8 +211,38 @@ async function EquipoPageContent() {
               <SubmitButton variant="secondary">Bloquear</SubmitButton>
             </form>
           </div>
+          {isOwner && (
+            <div className="mt-5 border-t border-neutral-100 pt-4">
+              <h3 className="mb-2 text-sm font-semibold">Acceso a la app</h3>
+              {s.userId === user.id ? (
+                <p className="text-sm text-neutral-500">Sos vos.</p>
+              ) : s.userId ? (
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <span>✅ Entra con <strong>{s.user?.email}</strong></span>
+                  <RevokeButton staffId={s.id} staffName={s.name} />
+                </div>
+              ) : s.invites[0] ? (
+                <div className="space-y-2 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>
+                      {s.invites[0].expiresAt > now ? "✉️ Invitación enviada a " : "⌛ Venció la invitación a "}
+                      <strong>{s.invites[0].email}</strong>
+                    </span>
+                    <form action={cancelInviteAction}>
+                      <input type="hidden" name="staffId" value={s.id} />
+                      <button className="text-xs text-neutral-500 underline">Cancelar</button>
+                    </form>
+                  </div>
+                  <InviteForm staffId={s.id} staffName={s.name} resend={s.invites[0].email} />
+                </div>
+              ) : (
+                <InviteForm staffId={s.id} staffName={s.name} />
+              )}
+            </div>
+          )}
         </Card>
       ))}
+      {isOwner && (
       <Card>
         <h2 className="mb-3 font-semibold">Sumar profesional</h2>
         <form action={addStaff} className="flex gap-2">
@@ -169,6 +251,7 @@ async function EquipoPageContent() {
         </form>
         <p className="mt-2 text-xs text-neutral-500">Arranca con todos los servicios y horario martes a sábado; ajustalo después.</p>
       </Card>
+      )}
     </div>
   );
 }

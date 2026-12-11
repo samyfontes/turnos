@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireBusiness } from "@/lib/tenant";
+import { canUseStaff } from "@/lib/team";
 import { BookingError, createBooking } from "@/lib/bookings";
 import { DATE_RE, hhmmToMinute, localToUtc } from "@/lib/time";
 
@@ -20,13 +21,13 @@ const schema = z.object({
 });
 
 export async function createManualBooking(_: ManualState, formData: FormData): Promise<ManualState> {
-  const { business } = await requireBusiness();
+  const { business, scope } = await requireBusiness();
   const parsed = schema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const d = parsed.data;
 
   const staff = await db.staff.findFirst({ where: { id: d.staffId, businessId: business.id } });
-  if (!staff) return { error: "Profesional no encontrado" };
+  if (!staff || !canUseStaff(scope, staff.id)) return { error: "Profesional no encontrado" };
 
   try {
     await createBooking({

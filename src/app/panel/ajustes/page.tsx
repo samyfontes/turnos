@@ -2,7 +2,7 @@ import { io } from "next/cache";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/ui";
 import { requireBusiness } from "@/lib/tenant";
-import { PageHeader } from "@/components/ui";
+import { Card, PageHeader } from "@/components/ui";
 import { SettingsForm } from "./settings-form";
 import { LogoutButton } from "./logout-button";
 import { PlanCard } from "./plan-card";
@@ -16,7 +16,18 @@ export const metadata = { title: "Ajustes" };
 
 async function AjustesPageContent({ searchParams }: PageProps<"/panel/ajustes">) {
   await io(); // lo que sigue (DB, reloj) es por request: fuera del static shell
-  const { business, user, role } = await requireBusiness();
+  const { business, user, role, ownStaff } = await requireBusiness();
+  if (role !== "OWNER")
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Mi cuenta" subtitle={user.email} />
+        <Card className="text-sm text-neutral-600">
+          Entrás como <strong>{ownStaff?.name ?? "parte del equipo"}</strong> de <strong>{business.name}</strong>. Los datos del local, servicios y
+          precios los maneja el dueño.
+        </Card>
+        <LogoutButton />
+      </div>
+    );
   const sp = await searchParams;
   const [mpAccount, servicesWithDeposit, optedOut] = await Promise.all([
     db.mercadoPagoAccount.findUnique({ where: { businessId: business.id }, select: { nickname: true, mpUserId: true, liveMode: true } }),

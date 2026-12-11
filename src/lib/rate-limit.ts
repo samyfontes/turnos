@@ -66,6 +66,7 @@ export const LIMITS = {
   /** Crear negocio */
   onboardingPerUser: { window: 86_400, max: 5 },
   /** Login: pedir link mágico (por IP y por email) */
+  invitesPerBusiness: { window: 86_400, max: 20 },
   magicLinkPerIp: { window: 600, max: 5 },
   magicLinkPerEmail: { window: 3600, max: 5 },
 } satisfies Record<string, Rule>;

@@ -5,6 +5,7 @@ import { PageHeader, PageSkeleton } from "@/components/ui";
 import { db } from "@/lib/db";
 import { getDayAvailability } from "@/lib/bookings";
 import { requireBusiness } from "@/lib/tenant";
+import { bookingWhere } from "@/lib/team";
 import { DATE_RE, formatDateTime, formatTime, localDateOf } from "@/lib/time";
 import { MoveForm } from "./move-form";
 
@@ -12,11 +13,11 @@ export const metadata = { title: "Mover turno" };
 
 async function MoverPageContent({ params, searchParams }: PageProps<"/panel/turnos/[id]/mover">) {
   await io(); // lo que sigue (DB, reloj) es por request: fuera del static shell
-  const { business } = await requireBusiness();
+  const { business, scope } = await requireBusiness();
   const { id } = await params;
   const sp = await searchParams;
   const b = await db.booking.findFirst({
-    where: { id, businessId: business.id },
+    where: { id, businessId: business.id, ...bookingWhere(scope) },
     include: { customer: true, service: true, staff: true },
   });
   if (!b) notFound();
@@ -26,7 +27,7 @@ async function MoverPageContent({ params, searchParams }: PageProps<"/panel/turn
 
   const date = typeof sp.fecha === "string" && DATE_RE.test(sp.fecha) ? sp.fecha : localDateOf(b.startsAt, tz);
   const [staff, availability] = await Promise.all([
-    db.staff.findMany({ where: { businessId: business.id, active: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } }),
+    db.staff.findMany({ where: { businessId: business.id, active: true, ...(scope.staffId ? { id: scope.staffId } : {}) }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } }),
     getDayAvailability({ businessId: business.id, serviceId: b.serviceId, date, excludeBookingId: b.id }),
   ]);
 

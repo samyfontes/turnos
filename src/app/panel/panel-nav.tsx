@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const items = [
+const ownerItems = [
   { href: "/panel", label: "Agenda", icon: "📅" },
   { href: "/panel/turnos/nuevo", label: "Nuevo", icon: "➕" },
   { href: "/panel/clientes", label: "Clientes", icon: "🧑" },
@@ -11,17 +11,30 @@ const items = [
   { href: "/panel/ajustes", label: "Ajustes", icon: "⚙️" },
 ];
 
+/** El barbero invitado: sin servicios ni ajustes del local */
+const staffItems = [
+  { href: "/panel", label: "Agenda", icon: "📅" },
+  { href: "/panel/turnos/nuevo", label: "Nuevo", icon: "➕" },
+  { href: "/panel/clientes", label: "Clientes", icon: "🧑" },
+  { href: "/panel/equipo", label: "Mi horario", icon: "🗓️" },
+  { href: "/panel/ajustes", label: "Cuenta", icon: "👤" },
+];
+
+export type NavRole = "OWNER" | "STAFF" | null;
+
 /** Lee la URL: en rutas dinámicas es dato del request, así que el layout lo envuelve en <Suspense> con PanelNavView de fallback. */
-export function PanelNav({ variant }: { variant: "top" | "bottom" }) {
-  return <PanelNavView variant={variant} path={usePathname()} />;
+export function PanelNav({ variant, role }: { variant: "top" | "bottom"; role: NavRole }) {
+  return <PanelNavView variant={variant} path={usePathname()} role={role} />;
 }
 
-export function PanelNavView({ variant, path }: { variant: "top" | "bottom"; path: string | null }) {
+/** role null = todavía no se sabe (fallback): barra vacía, así el barbero no ve por un instante opciones que no tiene. */
+export function PanelNavView({ variant, path, role }: { variant: "top" | "bottom"; path: string | null; role: NavRole }) {
+  const items = role === "OWNER" ? ownerItems : role === "STAFF" ? staffItems : [];
   const active = (href: string) => (path === null ? false : href === "/panel" ? path === "/panel" : path.startsWith(href));
 
   if (variant === "top")
     return (
-      <nav className="mx-auto hidden max-w-3xl gap-1 px-4 pb-2 md:flex">
+      <nav className="mx-auto hidden h-10 max-w-3xl gap-1 px-4 pb-2 md:flex">
         {items.map((i) => (
           <Link
             key={i.href}
@@ -35,7 +48,9 @@ export function PanelNavView({ variant, path }: { variant: "top" | "bottom"; pat
     );
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-6 border-t border-neutral-200 bg-white md:hidden">
+    <nav
+      className={`fixed inset-x-0 bottom-0 z-10 grid h-[60px] border-t border-neutral-200 bg-white md:hidden ${items.length === 5 ? "grid-cols-5" : "grid-cols-6"}`}
+    >
       {items.map((i) => (
         <Link
           key={i.href}

@@ -466,9 +466,10 @@ export async function undoBookingOutcome(bookingId: string, businessId: string) 
 }
 
 /** Turnos de días anteriores (últimos 30) que quedaron sin marcar si vinieron. */
-export async function pendingOutcomes(businessId: string, todayStart: Date) {
+export async function pendingOutcomes(businessId: string, todayStart: Date, staffId: string | null = null) {
   const where = {
     businessId,
+    ...(staffId ? { staffId } : {}),
     status: "CONFIRMED" as const,
     startsAt: { lt: todayStart, gte: new Date(todayStart.getTime() - 30 * 86_400_000) },
   };

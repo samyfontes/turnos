@@ -140,6 +140,22 @@ export const emailTemplates: { [K in TemplateName]: (p: TemplatePayloads[K]) => 
   }),
 };
 
+export function staffInviteEmail({ businessName, staffName, url }: { businessName: string; staffName: string; url: string }): RenderedEmail {
+  return {
+    subject: `${businessName} te sumó a su agenda en ${BRAND_NAME}`,
+    html: layout(
+      `Hola ${esc(staffName)}`,
+      [
+        `<strong>${esc(businessName)}</strong> te dio acceso a su agenda de turnos.`,
+        "Vas a poder ver tus turnos, marcar si vinieron, cargar turnos y bloquear tus horarios, desde el celular.",
+        "La invitación vence en 7 días.",
+      ],
+      { label: "Entrar", url },
+    ),
+    text: `${businessName} te dio acceso a su agenda en ${BRAND_NAME}. Entrá acá: ${url} (vence en 7 días)`,
+  };
+}
+
 export function magicLinkEmail({ url }: { url: string }): RenderedEmail {
   return {
     subject: `Tu link para entrar a ${BRAND_NAME}`,

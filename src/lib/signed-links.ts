@@ -40,3 +40,7 @@ export const verifyStatementToken = (token: string) => verifyScopedToken("statem
 /** Link "No quiero recibir recordatorios" de un cliente (por negocio: el cliente es de un negocio). */
 export const createUnsubscribeToken = (customerId: string) => createScopedToken("unsub", customerId);
 export const verifyUnsubscribeToken = (token: string) => verifyScopedToken("unsub", token);
+
+/** Link de invitación de un barbero al equipo. */
+export const createInviteToken = (inviteId: string) => createScopedToken("invite", inviteId);
+export const verifyInviteToken = (token: string) => verifyScopedToken("invite", token);

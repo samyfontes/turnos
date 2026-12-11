@@ -1,17 +1,18 @@
 import "server-only";
 import { db } from "./db";
+import { ALL, bookingWhere, customerWhere, type Scope } from "./team";
 
 export type CustomerStats = { visits: number; noShows: number; cancelled: number; spentArs: number; lastVisit: Date | null; next: Date | null };
 
 const empty = (): CustomerStats => ({ visits: 0, noShows: 0, cancelled: 0, spentArs: 0, lastVisit: null, next: null });
 
 /** Estadísticas de varios clientes en una sola consulta. "Visita" = turno marcado como "Vino". */
-export async function statsFor(businessId: string, customerIds: string[], now = new Date()) {
+export async function statsFor(businessId: string, customerIds: string[], now = new Date(), scope: Scope = ALL) {
   const map = new Map<string, CustomerStats>(customerIds.map((id) => [id, empty()]));
   if (customerIds.length === 0) return map;
   const rows = await db.booking.groupBy({
     by: ["customerId", "status"],
-    where: { businessId, customerId: { in: customerIds } },
+    where: { businessId, ...bookingWhere(scope), customerId: { in: customerIds } },
     _count: { _all: true },
     _sum: { priceArs: true },
     _max: { startsAt: true },
@@ -27,7 +28,7 @@ export async function statsFor(businessId: string, customerIds: string[], now = 
   }
   const upcoming = await db.booking.groupBy({
     by: ["customerId"],
-    where: { businessId, customerId: { in: customerIds }, status: "CONFIRMED", startsAt: { gt: now } },
+    where: { businessId, ...bookingWhere(scope), customerId: { in: customerIds }, status: "CONFIRMED", startsAt: { gt: now } },
     _min: { startsAt: true },
   });
   for (const u of upcoming) map.get(u.customerId)!.next = u._min.startsAt;
@@ -35,12 +36,13 @@ export async function statsFor(businessId: string, customerIds: string[], now = 
 }
 
 /** Búsqueda por nombre o teléfono (los dígitos que escriba, en cualquier formato). */
-export async function searchCustomers(businessId: string, q: string, take = 50) {
+export async function searchCustomers(businessId: string, q: string, take = 50, scope: Scope = ALL) {
   const text = q.trim();
   const digits = text.replace(/\D/g, "");
   return db.customer.findMany({
     where: {
       businessId,
+      ...customerWhere(scope),
       ...(text
         ? {
             OR: [

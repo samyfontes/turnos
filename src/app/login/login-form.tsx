@@ -3,8 +3,8 @@ import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { Alert, Button } from "@/components/ui";
 
-export function LoginForm({ google }: { google: boolean }) {
-  const [email, setEmail] = useState("");
+export function LoginForm({ google, defaultEmail = "" }: { google: boolean; defaultEmail?: string }) {
+  const [email, setEmail] = useState(defaultEmail);
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error" | "limited">("idle");
 
   async function onSubmit(e: React.FormEvent) {

@@ -2,7 +2,9 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireOwner } from "@/lib/tenant";
+import { requireBusiness, requireOwner } from "@/lib/tenant";
+import { cancelInvite, inviteStaff, revokeStaffAccess, TeamError } from "@/lib/team";
+import { consume, LIMITS } from "@/lib/rate-limit";
 import { addDays, DATE_RE, localToUtc } from "@/lib/time";
 import { parseRanges } from "@/lib/hours";
 import { ClosureError, createClosure } from "@/lib/closures";
@@ -65,9 +67,16 @@ export async function toggleStaff(formData: FormData) {
   revalidatePath("/panel/equipo");
 }
 
+/** Francos: el dueño para cualquiera; el barbero, solo los suyos. */
+async function canEditTimeOff(staffId: string) {
+  const ctx = await requireBusiness();
+  if (!ctx.isOwner && ctx.ownStaff?.id !== staffId) throw new Error("Solo podés bloquear tus propios horarios");
+  return ctx;
+}
+
 export async function addTimeOff(formData: FormData) {
-  const { business } = await requireOwner();
   const staffId = String(formData.get("staffId"));
+  const { business } = await canEditTimeOff(staffId);
   const staff = await db.staff.findFirst({ where: { id: staffId, businessId: business.id } });
   if (!staff) throw new Error("Profesional no encontrado");
   const from = String(formData.get("from"));
@@ -85,9 +94,9 @@ export async function addTimeOff(formData: FormData) {
 }
 
 export async function removeTimeOff(formData: FormData) {
-  const { business } = await requireOwner();
+  const { business, isOwner, ownStaff } = await requireBusiness();
   const id = String(formData.get("id"));
-  await db.timeOff.deleteMany({ where: { id, staff: { businessId: business.id } } });
+  await db.timeOff.deleteMany({ where: { id, staff: { businessId: business.id }, ...(isOwner ? {} : { staffId: ownStaff?.id ?? "-" }) } });
   revalidatePath("/panel/equipo");
 }
 
@@ -134,5 +143,42 @@ export async function closeHoliday(formData: FormData) {
 export async function removeClosure(formData: FormData) {
   const { business } = await requireOwner();
   await db.businessClosure.deleteMany({ where: { id: String(formData.get("id")), businessId: business.id } });
+  revalidatePath("/panel/equipo");
+}
+
+// ───────────── Acceso de los barberos a la app ─────────────
+
+export type InviteState = { error?: string; ok?: string } | undefined;
+
+export async function inviteAction(_: InviteState, formData: FormData): Promise<InviteState> {
+  const { business } = await requireOwner();
+  const email = z.string().trim().email("Poné un email válido").max(120).safeParse(formData.get("email"));
+  if (!email.success) return { error: email.error.issues[0].message };
+  if (!(await consume(`invite:${business.id}`, LIMITS.invitesPerBusiness)).allowed) return { error: "Mandaste muchas invitaciones hoy. Probá mañana." };
+  try {
+    await inviteStaff({ businessId: business.id, staffId: String(formData.get("staffId")), email: email.data });
+  } catch (e) {
+    if (e instanceof TeamError) return { error: e.message };
+    throw e;
+  }
+  revalidatePath("/panel/equipo");
+  return { ok: `Listo, le mandamos la invitación a ${email.data.toLowerCase()}.` };
+}
+
+export async function cancelInviteAction(formData: FormData) {
+  const { business } = await requireOwner();
+  await cancelInvite(business.id, String(formData.get("staffId")));
+  revalidatePath("/panel/equipo");
+}
+
+export async function revokeAccessAction(formData: FormData) {
+  const { business } = await requireOwner();
+  await revokeStaffAccess(business.id, String(formData.get("staffId")));
+  revalidatePath("/panel/equipo");
+}
+
+export async function setStaffSeeAllAction(formData: FormData) {
+  const { business } = await requireOwner();
+  await db.business.update({ where: { id: business.id }, data: { staffSeeAll: formData.get("seeAll") === "1" } });
   revalidatePath("/panel/equipo");
 }

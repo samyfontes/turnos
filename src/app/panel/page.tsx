@@ -11,6 +11,7 @@ import { cancelBookingAction, markOutcomeAction, undoOutcomeAction } from "./act
 import { ShareLink } from "./share-link";
 import { RemindButton } from "./remind-button";
 import { manageUrl, pendingOutcomes } from "@/lib/bookings";
+import { bookingWhere } from "@/lib/team";
 import { whatsappReminderText } from "@/lib/notifications/templates";
 
 export const metadata = { title: "Agenda" };
@@ -35,7 +36,8 @@ function dayLabel(date: string, today: string) {
 
 async function AgendaPageContent({ searchParams }: PageProps<"/panel">) {
   await io(); // lo que sigue (DB, reloj) es por request: fuera del static shell
-  const { business } = await requireBusiness();
+  const { business, scope } = await requireBusiness();
+  const mine = bookingWhere(scope); // el barbero sin "ver todo" ve solo sus turnos
   const sp = await searchParams;
   const tz = business.timezone;
   const today = localDateOf(new Date(), tz);
@@ -46,7 +48,7 @@ async function AgendaPageContent({ searchParams }: PageProps<"/panel">) {
   const tomorrow = addDays(today, 1);
   const [bookings, staffCount, tomorrowPending, unmarked] = await Promise.all([
     db.booking.findMany({
-      where: { businessId: business.id, startsAt: { gte: from, lt: to } },
+      where: { businessId: business.id, ...mine, startsAt: { gte: from, lt: to } },
       include: { customer: true, service: true, staff: true },
       orderBy: [{ startsAt: "asc" }],
     }),
@@ -56,6 +58,7 @@ async function AgendaPageContent({ searchParams }: PageProps<"/panel">) {
       ? db.booking.count({
           where: {
             businessId: business.id,
+            ...mine,
             status: "CONFIRMED",
             customerConfirmedAt: null,
             whatsappRemindedAt: null,
@@ -64,7 +67,7 @@ async function AgendaPageContent({ searchParams }: PageProps<"/panel">) {
         })
       : Promise.resolve(0),
     // Para el aviso "tenés N turnos de días anteriores sin marcar si vinieron"
-    pendingOutcomes(business.id, localToUtc(today, 0, tz)),
+    pendingOutcomes(business.id, localToUtc(today, 0, tz), scope.staffId),
   ]);
   const now = requestTime();
   // Un HOLD vencido ya no ocupa el horario aunque el cron todavía no lo haya liberado
@@ -160,7 +163,7 @@ async function AgendaPageContent({ searchParams }: PageProps<"/panel">) {
                     </div>
                     <p className="text-sm text-neutral-600">
                       {b.service.name} · {ars(b.priceArs)}
-                      {staffCount > 1 && <> · con {b.staff.name}</>}
+                      {staffCount > 1 && !scope.staffId && <> · con {b.staff.name}</>}
                     </p>
                     <div className="mt-2 flex flex-wrap gap-2 text-xs">
                       {b.status === "CONFIRMED" && !started && !b.customerConfirmedAt && (

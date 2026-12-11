@@ -13,11 +13,11 @@ const str = (v: string | string[] | undefined) => (typeof v === "string" ? v.sli
 
 async function NuevoTurnoPageContent({ searchParams }: PageProps<"/panel/turnos/nuevo">) {
   await io(); // lo que sigue (DB, reloj) es por request: fuera del static shell
-  const { business } = await requireBusiness();
+  const { business, scope } = await requireBusiness();
   const sp = await searchParams;
   const [services, staff] = await Promise.all([
     db.service.findMany({ where: { businessId: business.id, active: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true, durationMinutes: true } }),
-    db.staff.findMany({ where: { businessId: business.id, active: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } }),
+    db.staff.findMany({ where: { businessId: business.id, active: true, ...(scope.staffId ? { id: scope.staffId } : {}) }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } }),
   ]);
   const date = typeof sp.fecha === "string" && DATE_RE.test(sp.fecha) ? sp.fecha : localDateOf(new Date(), business.timezone);
   return (

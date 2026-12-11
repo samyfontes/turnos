@@ -2,6 +2,8 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireBusiness } from "@/lib/tenant";
+import { db } from "@/lib/db";
+import { bookingWhere, canUseStaff } from "@/lib/team";
 import { BookingError, rescheduleBooking } from "@/lib/bookings";
 import { DATE_RE, hhmmToMinute, localToUtc } from "@/lib/time";
 
@@ -16,10 +18,15 @@ const schema = z.object({
 });
 
 export async function moveBookingAction(_: MoveState, formData: FormData): Promise<MoveState> {
-  const { business } = await requireBusiness();
+  const { business, scope } = await requireBusiness();
   const parsed = schema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const d = parsed.data;
+  // Un barbero sin "ver todo" solo mueve sus turnos, y entre sus propios horarios
+  if (scope.staffId) {
+    const own = await db.booking.count({ where: { id: d.bookingId, businessId: business.id, ...bookingWhere(scope) } });
+    if (!own || !canUseStaff(scope, d.staffId)) return { error: "Turno no encontrado" };
+  }
   try {
     await rescheduleBooking({
       bookingId: d.bookingId,

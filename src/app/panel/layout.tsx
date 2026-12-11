@@ -9,11 +9,11 @@ import { billingState } from "@/lib/billing";
 /** Parte del header que depende de la sesión: va detrás de Suspense para no bloquear el layout. */
 async function BusinessBar() {
   await io(); // lo que sigue (DB, reloj) es por request: fuera del static shell
-  const { business, isAdmin } = await requireBusiness();
+  const { business, isAdmin, isOwner } = await requireBusiness();
   const sub = business.subscription;
   const now = requestTime();
   const billing = billingState(sub, new Date(now));
-  const trialDays = sub && billing === "TRIAL" ? Math.ceil((sub.trialEndsAt.getTime() - now) / 86_400_000) : null;
+  const trialDays = isOwner && sub && billing === "TRIAL" ? Math.ceil((sub.trialEndsAt.getTime() - now) / 86_400_000) : null;
   return (
     <>
       <Link href="/panel" className="truncate font-bold">{business.name}</Link>
@@ -23,7 +23,7 @@ async function BusinessBar() {
             Prueba: {trialDays} {trialDays === 1 ? "día" : "días"}
           </span>
         )}
-        {(billing === "TRIAL_EXPIRED" || billing === "PAST_DUE") && (
+        {isOwner && (billing === "TRIAL_EXPIRED" || billing === "PAST_DUE") && (
           <span className="rounded-full bg-red-100 px-2 py-1 font-medium text-red-700">
             {billing === "TRIAL_EXPIRED" ? "Prueba vencida" : "Pago vencido"}
           </span>
@@ -41,6 +41,17 @@ async function BusinessBar() {
   );
 }
 
+/** El menú depende del rol (dueño o barbero). */
+async function RoleNav({ variant }: { variant: "top" | "bottom" }) {
+  await io();
+  const { role } = await requireBusiness();
+  return (
+    <Suspense fallback={<PanelNavView variant={variant} path={null} role={role} />}>
+      <PanelNav variant={variant} role={role} />
+    </Suspense>
+  );
+}
+
 export default function PanelLayout({ children }: LayoutProps<"/panel">) {
   return (
     <div className="flex min-h-full flex-1 flex-col pb-20 md:pb-0">
@@ -50,13 +61,13 @@ export default function PanelLayout({ children }: LayoutProps<"/panel">) {
             <BusinessBar />
           </Suspense>
         </div>
-        <Suspense fallback={<PanelNavView variant="top" path={null} />}>
-          <PanelNav variant="top" />
+        <Suspense fallback={<PanelNavView variant="top" path={null} role={null} />}>
+          <RoleNav variant="top" />
         </Suspense>
       </header>
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-5">{children}</main>
-      <Suspense fallback={<PanelNavView variant="bottom" path={null} />}>
-        <PanelNav variant="bottom" />
+      <Suspense fallback={<PanelNavView variant="bottom" path={null} role={null} />}>
+        <RoleNav variant="bottom" />
       </Suspense>
     </div>
   );

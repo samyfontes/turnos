@@ -103,6 +103,8 @@ model Business {
   maxDaysAhead       Int       @default(30)
   cancelUntilHours   Int       @default(3)
   /// Avisos por email que el negocio puede apagar (los de cancelación, cambio de horario y devolución de seña no se apagan)
+  /// Los barberos con acceso ven la agenda y los clientes de todos (si no, solo lo suyo)
+  staffSeeAll        Boolean   @default(false)
   emailReminders     Boolean   @default(true)
   emailConfirmations Boolean   @default(true)
   ownerEmailAlerts   Boolean   @default(true)
@@ -120,6 +122,7 @@ model Business {
   logo          BusinessLogo?
   payments      Payment[]
   closures      BusinessClosure[]
+  staffInvites  StaffInvite[]
   statements    Statement[]
 }
 
@@ -161,6 +164,7 @@ model Staff {
   workingHours WorkingHours[]
   timeOff      TimeOff[]
   bookings     Booking[]
+  invites      StaffInvite[]
 
   @@index([businessId])
 }
@@ -490,4 +494,21 @@ model RateLimit {
   windowStart DateTime @db.Timestamptz(3)
 
   @@index([windowStart])
+}
+
+/// Invitación a un barbero para que entre a la app con su email (vence a los 7 días).
+model StaffInvite {
+  id         String    @id @default(cuid())
+  businessId String
+  staffId    String
+  email      String
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt  DateTime  @db.Timestamptz(3)
+  acceptedAt DateTime? @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  staff    Staff    @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([email])
+  @@index([staffId])
 }
