@@ -118,7 +118,9 @@ Total V1 ≈ 80 h ⇒ **~2,5–3 meses** a este ritmo. Los pioneros entran en M1
 - [x] **M2 (mayormente)** — outbox + dispatcher con reintentos, confirmación, recordatorio 24 h/2 h, página para confirmar/cancelar con link firmado, marcar "vino / no vino".
 - [ ] Deploy (Vercel + Neon + Resend + dominio) — **siguiente**
 - [x] **M3 señas Mercado Pago** — OAuth por negocio (tokens cifrados), Checkout Pro, HOLD 15 min, webhook + vuelta + cron conciliador, devolución automática, recuperar turno si pagó tarde. Probado de punta a punta en sandbox (2026-12-11). Config: `docs/MERCADOPAGO.md`.
-- [ ] M4 suscripción · [ ] V2 WhatsApp
+- [x] **Recordar por WhatsApp (manual)** — botón en la agenda con el mensaje armado + link para confirmar; marca "Recordado"; aviso de turnos de mañana sin confirmar. Parche hasta V2.
+- [x] **Página pública personalizada** — logo (achicado en el navegador, guardado en DB), Instagram, presentación, mapa; vista previa al compartir el link (Open Graph).
+- [ ] `/admin` · [ ] M4 suscripción · [ ] V2 WhatsApp
 - [ ] M0 ventas: guion en `docs/VENTAS-M0.md`
 
 ## 7. Decisiones abiertas

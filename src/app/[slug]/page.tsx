@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { getDayAvailability } from "@/lib/bookings";
 import { addDays, DATE_RE, formatDateTime, formatTime, localDateOf, weekdayOf } from "@/lib/time";
 import { whatsappLink } from "@/lib/phone";
+import { instagramUrl, logoUrl, mapsUrl } from "@/lib/social";
 import { Card, ars } from "@/components/ui";
 import { BookingForm } from "./booking-form";
 
@@ -28,18 +29,27 @@ async function load(slug: string) {
   });
 }
 
-async function businessName(slug: string) {
+async function publicInfo(slug: string) {
   "use cache";
   cacheTag(`business:${slug}`);
   cacheLife("hours");
-  const b = await db.business.findUnique({ where: { slug }, select: { name: true } });
-  return b?.name ?? null;
+  return db.business.findUnique({ where: { slug }, select: { name: true, description: true, address: true, logoUpdatedAt: true } });
 }
 
+/** Lo que se ve al compartir el link por WhatsApp / Instagram. */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const name = await businessName(slug);
-  return name ? { title: `Sacá turno en ${name}`, description: `Reservá tu turno online en ${name}.` } : {};
+  const b = await publicInfo(slug);
+  if (!b) return {};
+  const title = `Sacá turno en ${b.name}`;
+  const description = b.description ?? `Reservá tu turno online en ${b.name}${b.address ? ` · ${b.address}` : ""}.`;
+  const logo = logoUrl(slug, b.logoUpdatedAt);
+  return {
+    title: { absolute: title },
+    description,
+    openGraph: { title, description, type: "website", locale: "es_AR", ...(logo ? { images: [{ url: logo, width: 256, height: 256 }] } : {}) },
+    twitter: { card: "summary", title, description },
+  };
 }
 
 const q = (base: Record<string, string | undefined>) => {
@@ -95,16 +105,35 @@ async function PublicBookingPageContent({ params, searchParams }: Props) {
   const chosenSlot = hourParam ? slots.find((s) => s.toISOString() === hourParam) : undefined;
 
   const base = { s: service?.id, p: singleStaff ? undefined : staffParam, d: date };
+  const logo = logoUrl(business.slug, business.logoUpdatedAt);
 
   return (
     <main className="mx-auto w-full max-w-lg flex-1 px-4 py-6">
-      <header className="mb-5">
-        <h1 className="text-2xl font-bold">{business.name}</h1>
-        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-neutral-500">
-          {business.address && <span>📍 {business.address}</span>}
-          {business.phone && (
-            <a className="underline" href={whatsappLink(business.phone)} target="_blank">WhatsApp</a>
-          )}
+      <header className="mb-6 flex items-start gap-4">
+        {logo && (
+          // eslint-disable-next-line @next/next/no-img-element -- imagen propia de 256 px, ya optimizada
+          <img src={logo} alt={`Logo de ${business.name}`} width={64} height={64} className="h-16 w-16 shrink-0 rounded-full border border-neutral-200 object-cover" />
+        )}
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold leading-tight">{business.name}</h1>
+          {business.description && <p className="mt-1 text-sm text-neutral-600">{business.description}</p>}
+          <div className="mt-2 flex flex-wrap gap-2 text-sm">
+            {business.address && (
+              <a className="rounded-full border border-neutral-300 bg-white px-3 py-1" href={mapsUrl(business.address)} target="_blank" rel="noreferrer">
+                📍 {business.address}
+              </a>
+            )}
+            {business.phone && (
+              <a className="rounded-full border border-neutral-300 bg-white px-3 py-1" href={whatsappLink(business.phone)} target="_blank" rel="noreferrer">
+                💬 WhatsApp
+              </a>
+            )}
+            {business.instagram && (
+              <a className="rounded-full border border-neutral-300 bg-white px-3 py-1" href={instagramUrl(business.instagram)} target="_blank" rel="noreferrer">
+                📷 @{business.instagram}
+              </a>
+            )}
+          </div>
         </div>
       </header>
 

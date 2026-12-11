@@ -6,6 +6,8 @@ import { PageHeader } from "@/components/ui";
 import { SettingsForm } from "./settings-form";
 import { LogoutButton } from "./logout-button";
 import { MercadoPagoCard } from "./mercadopago-card";
+import { LogoForm } from "./logo-form";
+import { logoUrl } from "@/lib/social";
 import { db } from "@/lib/db";
 
 export const metadata = { title: "Ajustes" };
@@ -21,6 +23,7 @@ async function AjustesPageContent({ searchParams }: PageProps<"/panel/ajustes">)
   return (
     <div className="space-y-4">
       <PageHeader title="Ajustes" subtitle={user.email} />
+      <LogoForm src={logoUrl(business.slug, business.logoUpdatedAt)} businessName={business.name} />
       <MercadoPagoCard
         account={mpAccount}
         servicesWithDeposit={servicesWithDeposit}

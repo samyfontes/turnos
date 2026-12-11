@@ -9,6 +9,9 @@ import { whatsappLink } from "@/lib/phone";
 import { Alert, Card, LinkButton, ars } from "@/components/ui";
 import { cancelBookingAction, markOutcomeAction } from "./actions";
 import { ShareLink } from "./share-link";
+import { RemindButton } from "./remind-button";
+import { manageUrl } from "@/lib/bookings";
+import { whatsappReminderText } from "@/lib/notifications/templates";
 
 export const metadata = { title: "Agenda" };
 
@@ -40,17 +43,32 @@ async function AgendaPageContent({ searchParams }: PageProps<"/panel">) {
   const from = localToUtc(date, 0, tz);
   const to = localToUtc(addDays(date, 1), 0, tz);
 
-  const [bookings, staffCount] = await Promise.all([
+  const tomorrow = addDays(today, 1);
+  const [bookings, staffCount, tomorrowPending] = await Promise.all([
     db.booking.findMany({
       where: { businessId: business.id, startsAt: { gte: from, lt: to } },
       include: { customer: true, service: true, staff: true },
       orderBy: [{ startsAt: "asc" }],
     }),
     db.staff.count({ where: { businessId: business.id, active: true } }),
+    // Para el aviso "mañana tenés N sin confirmar" (solo mirando hoy)
+    date === today
+      ? db.booking.count({
+          where: {
+            businessId: business.id,
+            status: "CONFIRMED",
+            customerConfirmedAt: null,
+            whatsappRemindedAt: null,
+            startsAt: { gte: localToUtc(tomorrow, 0, tz), lt: localToUtc(addDays(tomorrow, 1), 0, tz) },
+          },
+        })
+      : Promise.resolve(0),
   ]);
-  const active = bookings.filter((b) => b.status !== "CANCELLED");
-  const cancelled = bookings.filter((b) => b.status === "CANCELLED");
   const now = requestTime();
+  // Un HOLD vencido ya no ocupa el horario aunque el cron todavía no lo haya liberado
+  const expiredHold = (b: (typeof bookings)[number]) => b.status === "HOLD" && (!b.holdExpiresAt || b.holdExpiresAt.getTime() <= now);
+  const active = bookings.filter((b) => b.status !== "CANCELLED" && !expiredHold(b));
+  const cancelled = bookings.filter((b) => b.status === "CANCELLED" || expiredHold(b));
   const publicUrl = `${process.env.APP_URL ?? ""}/${business.slug}`;
 
   return (
@@ -63,6 +81,15 @@ async function AgendaPageContent({ searchParams }: PageProps<"/panel">) {
       )}
 
       <ShareLink url={publicUrl} businessName={business.name} />
+
+      {tomorrowPending > 0 && (
+        <Link href={`/panel?fecha=${tomorrow}`} className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+          <span>
+            📲 Mañana tenés <strong>{tomorrowPending} {tomorrowPending === 1 ? "turno" : "turnos"}</strong> sin confirmar. Mandales un recordatorio.
+          </span>
+          <span className="shrink-0 font-semibold">Ver ›</span>
+        </Link>
+      )}
 
       <div className="flex items-center justify-between gap-2">
         <Link href={`/panel?fecha=${addDays(date, -1)}`} className="rounded-lg px-3 py-2 text-lg hover:bg-neutral-100" aria-label="Día anterior">‹</Link>
@@ -108,6 +135,9 @@ async function AgendaPageContent({ searchParams }: PageProps<"/panel">) {
                       {b.status === "HOLD" && b.holdExpiresAt && (
                         <span className="text-[11px] text-amber-700">hasta las {formatTime(b.holdExpiresAt, tz)}</span>
                       )}
+                      {b.whatsappRemindedAt && b.status === "CONFIRMED" && !b.customerConfirmedAt && (
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">📲 Recordado</span>
+                      )}
                       {b.customerConfirmedAt && b.status === "CONFIRMED" && (
                         <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-800">✓ Confirmó asistencia</span>
                       )}
@@ -117,6 +147,24 @@ async function AgendaPageContent({ searchParams }: PageProps<"/panel">) {
                       {staffCount > 1 && <> · con {b.staff.name}</>}
                     </p>
                     <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                      {b.status === "CONFIRMED" && !past && !b.customerConfirmedAt && (
+                        <RemindButton
+                          bookingId={b.id}
+                          reminded={Boolean(b.whatsappRemindedAt)}
+                          href={whatsappLink(
+                            b.customer.phone,
+                            whatsappReminderText({
+                              customerName: b.customer.name,
+                              businessName: business.name,
+                              serviceName: b.service.name,
+                              staffName: b.staff.name,
+                              startsAt: b.startsAt.toISOString(),
+                              timezone: tz,
+                              manageUrl: manageUrl(b.id),
+                            }),
+                          )}
+                        />
+                      )}
                       <a href={whatsappLink(b.customer.phone, `Hola ${b.customer.name}! Te escribo de ${business.name} por tu turno de las ${formatTime(b.startsAt, tz)}.`)} target="_blank" className="rounded-md border border-neutral-300 px-2 py-1 font-medium">
                         WhatsApp
                       </a>
@@ -156,6 +204,7 @@ async function AgendaPageContent({ searchParams }: PageProps<"/panel">) {
             {cancelled.map((b) => (
               <li key={b.id} className="line-through">
                 {formatTime(b.startsAt, tz)} · {b.customer.name} · {b.service.name}
+                {(b.status === "HOLD" || b.cancelledBy === "system:hold_expired") && " (no pagó la seña)"}
               </li>
             ))}
           </ul>

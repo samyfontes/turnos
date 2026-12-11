@@ -118,3 +118,15 @@ export function magicLinkEmail({ url }: { url: string }): RenderedEmail {
     text: `Entrá a TurnOS: ${url} (vence en 15 minutos)`,
   };
 }
+
+/**
+ * Recordatorio que el barbero manda a mano por WhatsApp (botón en la agenda) hasta que exista el envío
+ * automático (V2). Mismo contenido que booking_reminder: en V2 pasa a ser la plantilla aprobada por Meta.
+ */
+export function whatsappReminderText(p: Pick<BookingPayload, "customerName" | "businessName" | "serviceName" | "staffName" | "startsAt" | "timezone" | "manageUrl">) {
+  const first = p.customerName.trim().split(/\s+/)[0];
+  return [
+    `Hola ${first}! 👋 Te recordamos tu turno en ${p.businessName}: ${p.serviceName} con ${p.staffName}, ${when(p as BookingPayload)}.`,
+    p.manageUrl ? `¿Venís? Confirmá o cancelá acá: ${p.manageUrl}` : "¿Venís? Respondenos por acá 🙌",
+  ].join("\n\n");
+}

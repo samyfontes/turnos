@@ -92,6 +92,11 @@ model Business {
   timezone         String   @default("America/Argentina/Mendoza")
   phone            String?
   address          String?
+  /// Página pública: usuario de Instagram (sin @) y una línea de presentación
+  instagram        String?
+  description      String?  @db.VarChar(280)
+  /// Versión del logo (null = sin logo). Los bytes viven en BusinessLogo para no cargarlos con el negocio.
+  logoUpdatedAt    DateTime? @db.Timestamptz(3)
   /// Reglas de reserva pública
   slotStepMinutes  Int      @default(15)
   minNoticeMinutes Int      @default(60)
@@ -108,7 +113,17 @@ model Business {
   notifications Notification[]
   subscription  Subscription?
   mpAccount     MercadoPagoAccount?
+  logo          BusinessLogo?
   payments      Payment[]
+}
+
+/// Logo chico (256 px, webp/jpeg, ~20 KB) redimensionado en el navegador antes de subir.
+model BusinessLogo {
+  businessId String   @id
+  data       Bytes
+  mime       String
+  updatedAt  DateTime @updatedAt
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 }
 
 model Membership {
@@ -249,6 +264,8 @@ model Booking {
   depositArs            Int           @default(0)
   holdExpiresAt         DateTime?     @db.Timestamptz(3)
   customerConfirmedAt   DateTime?     @db.Timestamptz(3)
+  /// El negocio le mandó el recordatorio a mano por WhatsApp (botón en la agenda)
+  whatsappRemindedAt    DateTime?     @db.Timestamptz(3)
   cancelledAt           DateTime?     @db.Timestamptz(3)
   cancelledBy           String?
   notes                 String?

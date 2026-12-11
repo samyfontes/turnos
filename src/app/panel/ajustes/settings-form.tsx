@@ -7,6 +7,7 @@ import { SubmitButton } from "@/components/submit-button";
 
 type B = {
   name: string; slug: string; phone: string | null; address: string | null;
+  instagram: string | null; description: string | null;
   minNoticeMinutes: number; maxDaysAhead: number; cancelUntilHours: number; slotStepMinutes: number;
 };
 
@@ -19,7 +20,12 @@ export function SettingsForm({ business: b, appUrl }: { business: B; appUrl: str
         <Field label="Nombre" name="name" required defaultValue={b.name} />
         <Field label="Link de turnos" name="slug" required defaultValue={b.slug} hint={`${appUrl.replace(/^https?:\/\//, "")}/${b.slug}`} />
         <Field label="WhatsApp" name="phone" inputMode="tel" defaultValue={b.phone ?? ""} />
-        <Field label="Dirección" name="address" defaultValue={b.address ?? ""} />
+        <Field label="Dirección" name="address" defaultValue={b.address ?? ""} placeholder="Av. San Martín 1234, Godoy Cruz" />
+        <Field label="Instagram" name="instagram" defaultValue={b.instagram ? `@${b.instagram}` : ""} placeholder="@tubarberia" />
+        <label className="block">
+          <span className="label">Presentación (opcional)</span>
+          <textarea className="field" name="description" rows={2} maxLength={280} defaultValue={b.description ?? ""} placeholder="Cortes clásicos y fade. Atendemos con turno." />
+        </label>
       </Card>
       <Card className="space-y-3">
         <h2 className="font-semibold">Reglas de reserva</h2>

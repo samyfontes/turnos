@@ -27,3 +27,9 @@ export async function markOutcomeAction(formData: FormData) {
   await setBookingOutcome(id, business.id, outcome);
   revalidatePath("/panel");
 }
+
+export async function markWhatsappRemindedAction(bookingId: string) {
+  const { business } = await requireBusiness();
+  await db.booking.updateMany({ where: { id: bookingId, businessId: business.id }, data: { whatsappRemindedAt: new Date() } });
+  revalidatePath("/panel");
+}
