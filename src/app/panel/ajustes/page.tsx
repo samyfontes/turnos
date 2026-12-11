@@ -5,25 +5,38 @@ import { requireBusiness } from "@/lib/tenant";
 import { PageHeader } from "@/components/ui";
 import { SettingsForm } from "./settings-form";
 import { LogoutButton } from "./logout-button";
+import { MercadoPagoCard } from "./mercadopago-card";
+import { db } from "@/lib/db";
 
 export const metadata = { title: "Ajustes" };
 
-async function AjustesPageContent() {
+async function AjustesPageContent({ searchParams }: PageProps<"/panel/ajustes">) {
   await io(); // lo que sigue (DB, reloj) es por request: fuera del static shell
   const { business, user } = await requireBusiness();
+  const sp = await searchParams;
+  const [mpAccount, servicesWithDeposit] = await Promise.all([
+    db.mercadoPagoAccount.findUnique({ where: { businessId: business.id }, select: { nickname: true, mpUserId: true, liveMode: true } }),
+    db.service.count({ where: { businessId: business.id, active: true, depositArs: { gt: 0 } } }),
+  ]);
   return (
     <div className="space-y-4">
       <PageHeader title="Ajustes" subtitle={user.email} />
+      <MercadoPagoCard
+        account={mpAccount}
+        servicesWithDeposit={servicesWithDeposit}
+        result={typeof sp.mp === "string" ? sp.mp : undefined}
+        canUseTestAccount={process.env.NODE_ENV !== "production" && Boolean(process.env.MP_TEST_ACCESS_TOKEN)}
+      />
       <SettingsForm business={business} appUrl={process.env.APP_URL ?? ""} />
       <LogoutButton />
     </div>
   );
 }
 
-export default function AjustesPage() {
+export default function AjustesPage(props: PageProps<"/panel/ajustes">) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <AjustesPageContent />
+      <AjustesPageContent {...props} />
     </Suspense>
   );
 }

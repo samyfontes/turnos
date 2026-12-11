@@ -79,6 +79,7 @@ Exclusion constraint en Postgres sobre `(staffId, tstzrange(startsAt, endsAt))` 
 2. Se crea preferencia MP **en la cuenta del barbero** (token OAuth) → redirect a pagar.
 3. Webhook MP `approved` → `CONFIRMED` + encolar confirmación y recordatorio.
 4. Cron libera HOLDs vencidos. Webhooks idempotentes (por `mpPaymentId`).
+5. Política de devolución (implementada): se devuelve la seña si cancela el negocio, si el cliente cancela dentro del plazo, o si pagó tarde y el horario ya lo tomó otro. **A validar con barberos** (algunos quieren quedarse la seña si el cliente cancela).
 
 ### Notificaciones (preparado para WhatsApp)
 - El dominio nunca manda mensajes: **encola** en `Notification` (`template` + `payload`).
@@ -116,7 +117,8 @@ Total V1 ≈ 80 h ⇒ **~2,5–3 meses** a este ritmo. Los pioneros entran en M1
 - [x] **M1 base** — agenda, página pública, turno manual, servicios, equipo/horarios/francos, ajustes, onboarding con trial, login por magic link. Anti doble turno en DB.
 - [x] **M2 (mayormente)** — outbox + dispatcher con reintentos, confirmación, recordatorio 24 h/2 h, página para confirmar/cancelar con link firmado, marcar "vino / no vino".
 - [ ] Deploy (Vercel + Neon + Resend + dominio) — **siguiente**
-- [ ] M3 señas Mercado Pago · [ ] M4 suscripción · [ ] V2 WhatsApp
+- [x] **M3 señas Mercado Pago** — OAuth por negocio (tokens cifrados), Checkout Pro, HOLD 15 min, webhook + vuelta + cron conciliador, devolución automática, recuperar turno si pagó tarde. Probado de punta a punta en sandbox (2026-12-11). Config: `docs/MERCADOPAGO.md`.
+- [ ] M4 suscripción · [ ] V2 WhatsApp
 - [ ] M0 ventas: guion en `docs/VENTAS-M0.md`
 
 ## 7. Decisiones abiertas

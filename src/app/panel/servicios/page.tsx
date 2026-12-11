@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { io } from "next/cache";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/ui";
@@ -14,9 +15,11 @@ type Staff = { id: string; name: string };
 function ServiceFields({
   staff,
   defaults,
+  mpConnected,
 }: {
   staff: Staff[];
-  defaults?: { name: string; durationMinutes: number; priceArs: number; description: string | null; staffIds: string[] };
+  defaults?: { name: string; durationMinutes: number; priceArs: number; depositArs: number; description: string | null; staffIds: string[] };
+  mpConnected: boolean;
 }) {
   return (
     <div className="space-y-3">
@@ -34,6 +37,13 @@ function ServiceFields({
           <input className="field" name="priceArs" inputMode="numeric" required defaultValue={defaults?.priceArs} placeholder="10000" />
         </label>
       </div>
+      <label className="block">
+        <span className="label">Seña ($)</span>
+        <input className="field" name="depositArs" inputMode="numeric" defaultValue={defaults?.depositArs || ""} placeholder="0 = sin seña" />
+        <span className="mt-1 block text-xs text-neutral-500">
+          {mpConnected ? "Se cobra con Mercado Pago al reservar online. Vacío o 0 = sin seña." : <>Para cobrar seña, conectá Mercado Pago en <Link className="underline" href="/panel/ajustes">Ajustes</Link>.</>}
+        </span>
+      </label>
       {staff.length > 1 && (
         <fieldset>
           <legend className="label">¿Quién lo hace?</legend>
@@ -55,13 +65,14 @@ function ServiceFields({
 async function ServiciosPageContent() {
   await io(); // lo que sigue (DB, reloj) es por request: fuera del static shell
   const { business } = await requireBusiness();
-  const [services, staff] = await Promise.all([
+  const [services, staff, mpConnected] = await Promise.all([
     db.service.findMany({
       where: { businessId: business.id },
       orderBy: [{ active: "desc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
       include: { staff: { select: { staffId: true } } },
     }),
     db.staff.findMany({ where: { businessId: business.id, active: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } }),
+    db.mercadoPagoAccount.count({ where: { businessId: business.id } }).then((n) => n > 0),
   ]);
 
   return (
@@ -75,13 +86,16 @@ async function ServiciosPageContent() {
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-2">
                   <div>
                     <p className="font-semibold">{s.name} {!s.active && <span className="text-xs font-normal">(oculto)</span>}</p>
-                    <p className="text-sm text-neutral-500">{s.durationMinutes} min · {ars(s.priceArs)}</p>
+                    <p className="text-sm text-neutral-500">
+                      {s.durationMinutes} min · {ars(s.priceArs)}
+                      {s.depositArs > 0 && <> · seña {ars(s.depositArs)}{!mpConnected && " (sin MP conectado)"}</>}
+                    </p>
                   </div>
                   <span className="text-sm text-neutral-400">Editar</span>
                 </summary>
                 <form action={updateService} className="mt-4 space-y-3">
                   <input type="hidden" name="id" value={s.id} />
-                  <ServiceFields staff={staff} defaults={{ ...s, staffIds: s.staff.map((x) => x.staffId) }} />
+                  <ServiceFields staff={staff} mpConnected={mpConnected} defaults={{ ...s, staffIds: s.staff.map((x) => x.staffId) }} />
                   <SubmitButton>Guardar</SubmitButton>
                 </form>
                 <form action={toggleService} className="mt-2">
@@ -96,7 +110,7 @@ async function ServiciosPageContent() {
       <Card>
         <h2 className="mb-3 font-semibold">Agregar servicio</h2>
         <form action={createService} className="space-y-3">
-          <ServiceFields staff={staff} />
+          <ServiceFields staff={staff} mpConnected={mpConnected} />
           <SubmitButton>Agregar</SubmitButton>
         </form>
       </Card>

@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireBusiness } from "@/lib/tenant";
 import { cancelBooking, setBookingOutcome } from "@/lib/bookings";
+import { processRefunds } from "@/lib/mercadopago/deposits";
 
 async function ownBooking(bookingId: string) {
   const { business, user } = await requireBusiness();
@@ -15,6 +16,7 @@ export async function cancelBookingAction(formData: FormData) {
   const id = String(formData.get("bookingId"));
   const { user } = await ownBooking(id);
   await cancelBooking({ bookingId: id, by: "business", userId: user.id });
+  await processRefunds({ bookingId: id }).catch((err) => console.error("[mp] refund on cancel", err)); // si falla, reintenta el cron
   revalidatePath("/panel");
 }
 

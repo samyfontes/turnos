@@ -8,6 +8,7 @@ const schema = z.object({
   name: z.string().trim().min(1).max(60),
   durationMinutes: z.coerce.number().int().min(5).max(600),
   priceArs: z.coerce.number().int().min(0).max(10_000_000),
+  depositArs: z.coerce.number().int().min(0).max(10_000_000),
   description: z.string().trim().max(500).optional(),
 });
 
@@ -16,9 +17,12 @@ function parse(formData: FormData) {
     name: formData.get("name"),
     durationMinutes: formData.get("durationMinutes"),
     priceArs: String(formData.get("priceArs") ?? "").replace(/\D/g, ""),
+    depositArs: String(formData.get("depositArs") ?? "").replace(/\D/g, "") || "0",
     description: formData.get("description") || undefined,
   });
   const staffIds = formData.getAll("staffIds").map(String);
+  // La seña nunca supera el precio (si el precio es 0, no se limita: "reservá con $X")
+  if (data.priceArs > 0) data.depositArs = Math.min(data.depositArs, data.priceArs);
   return { data, staffIds };
 }
 

@@ -19,7 +19,10 @@ export class BookingError extends Error {
   }
 }
 
-const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
+export const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
+
+/** Cuánto tiempo queda apartado un turno mientras el cliente paga la seña. */
+export const HOLD_MINUTES = 15;
 export const manageUrl = (bookingId: string) => `${appUrl()}/t/${createBookingToken(bookingId)}`;
 
 /** Postgres exclusion_violation (23P01): el constraint Booking_no_overlap rechazó el solape. */
@@ -130,6 +133,12 @@ export async function createBooking(input: CreateBookingInput) {
   });
   if (!service) throw new BookingError("NOT_FOUND", "Servicio no encontrado");
   const business = service.business;
+  // Seña: solo en reservas públicas, y solo si el negocio tiene Mercado Pago conectado
+  // (si no, el servicio se reserva sin seña en vez de quedar irreservable).
+  const requiresDeposit =
+    input.source === "PUBLIC" &&
+    service.depositArs > 0 &&
+    (await db.mercadoPagoAccount.count({ where: { businessId: business.id } })) > 0;
   const endsAt = new Date(input.startsAt.getTime() + service.durationMinutes * 60_000);
 
   // Candidatos: para reservas públicas, solo profesionales con ese horario libre según su agenda.
@@ -168,7 +177,6 @@ export async function createBooking(input: CreateBookingInput) {
           update: { name, ...(email ? { email } : {}) },
         });
 
-        // M3: si service.depositArs > 0 y source PUBLIC → status HOLD + preferencia de Mercado Pago.
         const booking = await tx.booking.create({
           data: {
             businessId: business.id,
@@ -177,15 +185,18 @@ export async function createBooking(input: CreateBookingInput) {
             customerId: customer.id,
             startsAt: input.startsAt,
             endsAt,
-            status: "CONFIRMED",
+            status: requiresDeposit ? "HOLD" : "CONFIRMED",
             source: input.source,
             priceArs: service.priceArs,
+            depositArs: requiresDeposit ? service.depositArs : 0,
+            holdExpiresAt: requiresDeposit ? new Date(now.getTime() + HOLD_MINUTES * 60_000) : null,
             notes: input.notes ?? null,
           },
-          include: { staff: true, service: true, customer: true, business: true },
+          include: fullInclude,
         });
 
-        await enqueueConfirmed(tx, booking, now);
+        // Con seña, los avisos salen cuando se confirma el pago (confirmHeldBooking).
+        if (!requiresDeposit) await enqueueConfirmed(tx, booking, now);
         return booking;
       });
     } catch (err) {
@@ -196,9 +207,8 @@ export async function createBooking(input: CreateBookingInput) {
   throw new BookingError("SLOT_TAKEN", "Ese horario ya no está disponible");
 }
 
-type FullBooking = Prisma.BookingGetPayload<{
-  include: { staff: true; service: true; customer: true; business: true };
-}>;
+const fullInclude = { staff: true, service: true, customer: true, business: true } as const;
+type FullBooking = Prisma.BookingGetPayload<{ include: typeof fullInclude }>;
 
 function payloadOf(b: FullBooking): BookingPayload {
   return {
@@ -211,6 +221,7 @@ function payloadOf(b: FullBooking): BookingPayload {
     startsAt: b.startsAt.toISOString(),
     timezone: b.business.timezone,
     priceArs: b.priceArs,
+    ...(b.depositArs > 0 && b.status !== "HOLD" ? { depositArs: b.depositArs } : {}),
     manageUrl: manageUrl(b.id),
     panelUrl: `${appUrl()}/panel`,
   };
@@ -263,9 +274,37 @@ async function enqueueConfirmed(tx: Tx, b: FullBooking, now: Date) {
   }
 }
 
-// ───────────────────────── Cancelar / confirmar ─────────────────────────
+/**
+ * Pasa un turno de HOLD (esperando seña) a CONFIRMED y encola los avisos. Idempotente.
+ * Si el HOLD ya se había liberado por vencido, intenta recuperarlo; si el horario ya lo tomó
+ * otro, devuelve "SLOT_LOST" (quien llama devuelve la seña).
+ */
+export async function confirmHeldBooking(tx: Tx, bookingId: string, now: Date): Promise<"CONFIRMED" | "ALREADY" | "SLOT_LOST" | "NOT_HELD"> {
+  const b = await tx.booking.findUnique({ where: { id: bookingId }, include: fullInclude });
+  if (!b) return "NOT_HELD";
+  if (b.status === "CONFIRMED" || b.status === "COMPLETED" || b.status === "NO_SHOW") return "ALREADY";
+  const expiredHold = b.status === "CANCELLED" && b.cancelledBy === "system:hold_expired";
+  if (b.status !== "HOLD" && !expiredHold) return "NOT_HELD";
+  if (expiredHold) {
+    // Recuperar el horario: el constraint anti-solape decide si sigue libre. SAVEPOINT para no abortar la tx.
+    await tx.$executeRawUnsafe("SAVEPOINT reinstate");
+    try {
+      await tx.$executeRaw`UPDATE "Booking" SET status = 'CONFIRMED', "cancelledAt" = NULL, "cancelledBy" = NULL, "holdExpiresAt" = NULL, "updatedAt" = now() WHERE id = ${b.id}`;
+      await tx.$executeRawUnsafe("RELEASE SAVEPOINT reinstate");
+    } catch (err) {
+      await tx.$executeRawUnsafe("ROLLBACK TO SAVEPOINT reinstate");
+      if (isOverlapError(err)) return "SLOT_LOST";
+      throw err;
+    }
+  } else {
+    await tx.booking.update({ where: { id: b.id }, data: { status: "CONFIRMED", holdExpiresAt: null } });
+  }
+  const confirmed = await tx.booking.findUniqueOrThrow({ where: { id: b.id }, include: fullInclude });
+  await enqueueConfirmed(tx, confirmed, now);
+  return "CONFIRMED";
+}
 
-const fullInclude = { staff: true, service: true, customer: true, business: true } as const;
+// ───────────────────────── Cancelar / confirmar ─────────────────────────
 
 export async function cancelBooking(params: {
   bookingId: string;
@@ -299,6 +338,11 @@ export async function cancelBooking(params: {
       include: fullInclude,
     });
     await cancelPendingForBooking(tx, b.id);
+    // Si había seña cobrada, se devuelve (la API se llama fuera de la tx: ver processRefunds)
+    await tx.payment.updateMany({
+      where: { bookingId: b.id, status: "APPROVED", refundRequestedAt: null },
+      data: { refundRequestedAt: now, refundReason: params.by === "customer" ? "customer_cancelled" : "business_cancelled" },
+    });
 
     const payload = payloadOf(updated);
     if (params.by === "customer") {

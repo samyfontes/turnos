@@ -17,6 +17,7 @@ async function load(slug: string) {
   return db.business.findUnique({
     where: { slug },
     include: {
+      mpAccount: { select: { id: true } },
       services: { where: { active: true, staff: { some: { staff: { active: true } } } }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
       staff: {
         where: { active: true },
@@ -57,6 +58,8 @@ async function PublicBookingPageContent({ params, searchParams }: Props) {
   const sp = await searchParams;
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
   const tz = business.timezone;
+  // La seña solo se pide si el negocio conectó Mercado Pago (igual que en createBooking)
+  const depositOf = (s: { depositArs: number }) => (business.mpAccount ? s.depositArs : 0);
 
   const service = business.services.find((s) => s.id === str("s"));
   const staffForService = service ? business.staff.filter((st) => st.services.some((x) => x.serviceId === service.id)) : [];
@@ -112,7 +115,10 @@ async function PublicBookingPageContent({ params, searchParams }: Props) {
           <Card className="flex items-center justify-between">
             <div>
               <p className="font-semibold">{service.name}</p>
-              <p className="text-sm text-neutral-500">{service.durationMinutes} min · {ars(service.priceArs)}</p>
+              <p className="text-sm text-neutral-500">
+                {service.durationMinutes} min · {ars(service.priceArs)}
+                {depositOf(service) > 0 && <> · seña {ars(depositOf(service))}</>}
+              </p>
             </div>
             <Link href={`/${slug}`} className="text-sm underline">Cambiar</Link>
           </Card>
@@ -129,7 +135,10 @@ async function PublicBookingPageContent({ params, searchParams }: Props) {
                       {s.description && <p className="text-sm text-neutral-500">{s.description}</p>}
                       <p className="text-sm text-neutral-500">{s.durationMinutes} min</p>
                     </div>
-                    <p className="font-semibold">{ars(s.priceArs)}</p>
+                    <div className="text-right">
+                      <p className="font-semibold">{ars(s.priceArs)}</p>
+                      {depositOf(s) > 0 && <p className="text-xs text-neutral-500">seña {ars(depositOf(s))}</p>}
+                    </div>
                   </div>
                 </Link>
               </li>
@@ -226,6 +235,7 @@ async function PublicBookingPageContent({ params, searchParams }: Props) {
               staffId={chosenStaff?.id ?? singleStaff?.id ?? "any"}
               startsAt={chosenSlot.toISOString()}
               backHref={q(base)}
+              depositArs={depositOf(service)}
             />
           </Card>
         </section>

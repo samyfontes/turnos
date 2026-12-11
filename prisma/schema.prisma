@@ -107,6 +107,8 @@ model Business {
   bookings      Booking[]
   notifications Notification[]
   subscription  Subscription?
+  mpAccount     MercadoPagoAccount?
+  payments      Payment[]
 }
 
 model Membership {
@@ -258,10 +260,64 @@ model Booking {
   service       Service        @relation(fields: [serviceId], references: [id], onDelete: Restrict)
   customer      Customer       @relation(fields: [customerId], references: [id], onDelete: Restrict)
   notifications Notification[]
+  payments      Payment[]
 
   @@index([businessId, startsAt])
   @@index([staffId, startsAt])
   @@index([status, holdExpiresAt])
+}
+
+// ───────────────────────── Señas (Mercado Pago) ─────────────────────────
+
+/// Cuenta de Mercado Pago del negocio, conectada por OAuth: la seña se cobra en SU cuenta.
+/// Los tokens se guardan cifrados (AES-256-GCM, ver lib/crypto.ts).
+model MercadoPagoAccount {
+  id              String    @id @default(cuid())
+  businessId      String    @unique
+  mpUserId        String
+  nickname        String?
+  accessTokenEnc  String
+  refreshTokenEnc String?
+  expiresAt       DateTime? @db.Timestamptz(3)
+  liveMode        Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+enum PaymentStatus {
+  /// Preferencia creada, todavía sin pago aprobado
+  PENDING
+  APPROVED
+  REJECTED
+  REFUNDED
+}
+
+/// Un intento de cobro de seña. Fuente de verdad: la API de Mercado Pago (siempre se re-consulta).
+model Payment {
+  id                String        @id @default(cuid())
+  businessId        String
+  bookingId         String
+  amountArs         Int
+  status            PaymentStatus @default(PENDING)
+  mpPreferenceId    String?       @unique
+  checkoutUrl       String?
+  mpPaymentId       String?       @unique
+  mpStatusDetail    String?
+  /// Se pidió devolver la seña; el cron reintenta hasta que MP confirme
+  refundRequestedAt DateTime?     @db.Timestamptz(3)
+  refundReason      String?
+  refundedAt        DateTime?     @db.Timestamptz(3)
+  lastError         String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  booking  Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@index([status, refundRequestedAt])
 }
 
 // ───────────────────────── Notificaciones (outbox) ─────────────────────────

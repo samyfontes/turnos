@@ -14,6 +14,8 @@ export type BookingPayload = {
   startsAt: string; // ISO
   timezone: string;
   priceArs: number;
+  /** Seña ya pagada (solo si hubo) */
+  depositArs?: number;
   manageUrl?: string;
   panelUrl?: string;
 };
@@ -24,6 +26,7 @@ export type TemplatePayloads = {
   booking_cancelled: BookingPayload;
   owner_new_booking: BookingPayload;
   owner_booking_cancelled: BookingPayload;
+  deposit_refunded: BookingPayload & { refundArs: number; reason: "slot_lost" | "cancelled" };
 };
 export type TemplateName = keyof TemplatePayloads;
 
@@ -54,7 +57,7 @@ function detail(p: BookingPayload) {
     `<strong>${esc(p.serviceName)}</strong> con ${esc(p.staffName)}`,
     `📅 ${esc(when(p))}`,
     ...(p.businessAddress ? [`📍 ${esc(p.businessAddress)}`] : []),
-    `💲 ${ars(p.priceArs)}`,
+    p.depositArs ? `💲 ${ars(p.priceArs)} — seña pagada ${ars(p.depositArs)}, resto ${ars(Math.max(p.priceArs - p.depositArs, 0))}` : `💲 ${ars(p.priceArs)}`,
   ];
 }
 
@@ -92,6 +95,19 @@ export const emailTemplates: { [K in TemplateName]: (p: TemplatePayloads[K]) => 
     subject: `Cancelado: ${p.customerName} — ${when(p)}`,
     html: layout(`Un cliente canceló`, [`<strong>${esc(p.customerName)}</strong> canceló ${esc(p.serviceName)} con ${esc(p.staffName)} (${esc(when(p))}).`, "El horario volvió a quedar libre en tu página."], p.panelUrl ? { label: "Ver agenda", url: p.panelUrl } : undefined),
     text: `${p.customerName} canceló ${p.serviceName} (${when(p)}). El horario quedó libre.`,
+  }),
+  deposit_refunded: (p) => ({
+    subject: `Te devolvimos la seña de ${p.businessName}`,
+    html: layout(
+      `Te devolvimos la seña`,
+      [
+        p.reason === "slot_lost"
+          ? `El pago de la seña llegó después de que venciera la reserva y el horario (${esc(when(p))}) ya lo tomó otra persona.`
+          : `Tu turno de ${esc(p.serviceName)} (${esc(when(p))}) en ${esc(p.businessName)} se canceló.`,
+        `Mercado Pago te devuelve ${ars(p.refundArs)} al mismo medio de pago. Puede tardar unos días en verse.`,
+      ],
+    ),
+    text: `Te devolvimos la seña de ${ars(p.refundArs)} de ${p.businessName} (${p.serviceName}, ${when(p)}).`,
   }),
 };
 

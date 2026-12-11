@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { BookingError, createBooking } from "@/lib/bookings";
 import { createBookingToken } from "@/lib/signed-links";
+import { startDepositCheckout } from "@/lib/mercadopago/deposits";
 
 export type PublicBookingState = { error?: string; slotTaken?: boolean } | undefined;
 
@@ -26,6 +27,7 @@ export async function bookPublic(_: PublicBookingState, formData: FormData): Pro
   if (!business) return { error: "Negocio no encontrado" };
 
   let bookingId: string;
+  let held = false;
   try {
     const booking = await createBooking({
       businessId: business.id,
@@ -36,9 +38,26 @@ export async function bookPublic(_: PublicBookingState, formData: FormData): Pro
       source: "PUBLIC",
     });
     bookingId = booking.id;
+    held = booking.status === "HOLD";
   } catch (e) {
     if (e instanceof BookingError) return { error: e.message, slotTaken: e.code === "SLOT_TAKEN" };
     throw e;
+  }
+
+  if (held) {
+    let checkoutUrl: string;
+    try {
+      checkoutUrl = await startDepositCheckout(bookingId);
+    } catch (e) {
+      console.error("[mp] checkout", bookingId, e);
+      // Liberar el horario: sin link de pago, el turno no puede confirmarse
+      await db.booking.updateMany({
+        where: { id: bookingId, status: "HOLD" },
+        data: { status: "CANCELLED", cancelledAt: new Date(), cancelledBy: "system:checkout_failed" },
+      });
+      return { error: "No pudimos abrir Mercado Pago para la seña. Probá de nuevo en un rato o escribile al negocio." };
+    }
+    redirect(checkoutUrl);
   }
   redirect(`/t/${createBookingToken(bookingId)}?nuevo=1`);
 }

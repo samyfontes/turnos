@@ -3,10 +3,10 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { ActionForm } from "@/components/action-form";
 import { bookPublic } from "./actions";
-import { Alert, Field } from "@/components/ui";
+import { Alert, Field, ars } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 
-export function BookingForm(props: { slug: string; serviceId: string; staffId: string; startsAt: string; backHref: string }) {
+export function BookingForm(props: { slug: string; serviceId: string; staffId: string; startsAt: string; backHref: string; depositArs: number }) {
   const [state, action, pending] = useActionState(bookPublic, undefined);
   return (
     <ActionForm action={action} pending={pending} className="space-y-3">
@@ -26,7 +26,15 @@ export function BookingForm(props: { slug: string; serviceId: string; staffId: s
           )}
         </Alert>
       )}
-      <SubmitButton className="w-full" pendingText="Reservando…">Confirmar turno</SubmitButton>
+      {props.depositArs > 0 && (
+        <p className="rounded-lg bg-sky-50 p-3 text-sm text-sky-900">
+          Para confirmar el turno se paga una seña de <strong>{ars(props.depositArs)}</strong> con Mercado Pago. Se descuenta del precio.
+          Te guardamos el horario 15 minutos mientras pagás.
+        </p>
+      )}
+      <SubmitButton className="w-full" pendingText={props.depositArs > 0 ? "Yendo a Mercado Pago…" : "Reservando…"}>
+        {props.depositArs > 0 ? `Reservar y pagar seña (${ars(props.depositArs)})` : "Confirmar turno"}
+      </SubmitButton>
     </ActionForm>
   );
 }
