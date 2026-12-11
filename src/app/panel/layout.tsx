@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { requireBusiness } from "@/lib/tenant";
 import { requestTime } from "@/lib/time";
-import { PanelNav } from "./panel-nav";
+import { PanelNav, PanelNavView } from "./panel-nav";
 import { billingState } from "@/lib/billing";
 
 /** Parte del header que depende de la sesión: va detrás de Suspense para no bloquear el layout. */
@@ -50,10 +50,14 @@ export default function PanelLayout({ children }: LayoutProps<"/panel">) {
             <BusinessBar />
           </Suspense>
         </div>
-        <PanelNav variant="top" />
+        <Suspense fallback={<PanelNavView variant="top" path={null} />}>
+          <PanelNav variant="top" />
+        </Suspense>
       </header>
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-5">{children}</main>
-      <PanelNav variant="bottom" />
+      <Suspense fallback={<PanelNavView variant="bottom" path={null} />}>
+        <PanelNav variant="bottom" />
+      </Suspense>
     </div>
   );
 }

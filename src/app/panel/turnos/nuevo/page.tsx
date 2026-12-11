@@ -9,6 +9,8 @@ import { ManualBookingForm } from "./manual-form";
 
 export const metadata = { title: "Nuevo turno" };
 
+const str = (v: string | string[] | undefined) => (typeof v === "string" ? v.slice(0, 120) : "");
+
 async function NuevoTurnoPageContent({ searchParams }: PageProps<"/panel/turnos/nuevo">) {
   await io(); // lo que sigue (DB, reloj) es por request: fuera del static shell
   const { business } = await requireBusiness();
@@ -21,7 +23,12 @@ async function NuevoTurnoPageContent({ searchParams }: PageProps<"/panel/turnos/
   return (
     <div>
       <PageHeader title="Nuevo turno" subtitle="Para los que te piden por WhatsApp o en el local." />
-      <ManualBookingForm services={services} staff={staff} defaultDate={date} />
+      <ManualBookingForm
+        services={services}
+        staff={staff}
+        defaultDate={date}
+        customer={{ name: str(sp.nombre), phone: str(sp.telefono), email: str(sp.email) }}
+      />
     </div>
   );
 }

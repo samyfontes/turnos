@@ -49,6 +49,8 @@ export async function getDayAvailability(params: {
   serviceId: string;
   date: string;
   staffId?: string | null;
+  /** Al mover un turno, que no se bloquee a sí mismo */
+  excludeBookingId?: string;
   now?: Date;
 }): Promise<StaffSlots[]> {
   const now = params.now ?? new Date();
@@ -82,6 +84,7 @@ export async function getDayAvailability(params: {
           startsAt: { lt: dayEnd },
           endsAt: { gt: dayStart },
           OR: [{ status: "CONFIRMED" }, { status: "HOLD", holdExpiresAt: { gt: now } }],
+          ...(params.excludeBookingId ? { NOT: { id: params.excludeBookingId } } : {}),
         },
         select: { startsAt: true, endsAt: true },
       },
@@ -246,18 +249,7 @@ async function enqueueConfirmed(tx: Tx, b: FullBooking, now: Date) {
       bookingId: b.id,
       dedupeKey: `booking_confirmed:${b.id}`,
     });
-    const at = reminderTime(b.startsAt, now);
-    if (at) {
-      await enqueue(tx, {
-        template: "booking_reminder",
-        to: b.customer.email,
-        payload,
-        scheduledFor: at,
-        businessId: b.businessId,
-        bookingId: b.id,
-        dedupeKey: `booking_reminder:${b.id}`,
-      });
-    }
+    await enqueueReminder(tx, b, payload, now);
   }
   // Al dueño solo le avisamos de las reservas que no cargó él
   if (b.source === "PUBLIC") {
@@ -272,6 +264,22 @@ async function enqueueConfirmed(tx: Tx, b: FullBooking, now: Date) {
       });
     }
   }
+}
+
+/** Recordatorio por email. La clave incluye el horario: si el turno se mueve, se programa uno nuevo. */
+async function enqueueReminder(tx: Tx, b: FullBooking, payload: BookingPayload, now: Date) {
+  if (!b.customer.email) return;
+  const at = reminderTime(b.startsAt, now);
+  if (!at) return;
+  await enqueue(tx, {
+    template: "booking_reminder",
+    to: b.customer.email,
+    payload,
+    scheduledFor: at,
+    businessId: b.businessId,
+    bookingId: b.id,
+    dedupeKey: `booking_reminder:${b.id}:${b.startsAt.toISOString()}`,
+  });
 }
 
 /**
@@ -354,6 +362,73 @@ export async function cancelBooking(params: {
     }
     return updated;
   });
+}
+
+// ───────────────────────── Mover ─────────────────────────
+
+/**
+ * El negocio mueve un turno confirmado a otro horario (y/o profesional). Mantiene servicio, precio y seña.
+ * Como en la carga manual, se puede fuera de horario; el constraint impide solapes.
+ * Se cancelan los avisos pendientes del horario viejo, se avisa al cliente y se programa el recordatorio nuevo.
+ */
+export async function rescheduleBooking(params: {
+  bookingId: string;
+  businessId: string;
+  startsAt: Date;
+  staffId?: string;
+  notifyCustomer?: boolean;
+  now?: Date;
+}) {
+  const now = params.now ?? new Date();
+  try {
+    return await db.$transaction(async (tx) => {
+      const b = await tx.booking.findFirst({ where: { id: params.bookingId, businessId: params.businessId }, include: fullInclude });
+      if (!b) throw new BookingError("NOT_FOUND", "Turno no encontrado");
+      if (b.status !== "CONFIRMED") throw new BookingError("INVALID", "Solo se pueden mover turnos confirmados");
+      if (params.startsAt.getTime() < now.getTime()) throw new BookingError("INVALID", "El nuevo horario ya pasó");
+      const staffId = params.staffId ?? b.staffId;
+      if (staffId !== b.staffId) {
+        const ok = await tx.staff.count({ where: { id: staffId, businessId: params.businessId, active: true } });
+        if (!ok) throw new BookingError("NOT_FOUND", "Profesional no encontrado");
+      }
+      if (staffId === b.staffId && params.startsAt.getTime() === b.startsAt.getTime()) return b;
+
+      // Liberar HOLDs vencidos de ese profesional para que no bloqueen el constraint
+      await tx.booking.updateMany({
+        where: { staffId, status: "HOLD", holdExpiresAt: { lt: now } },
+        data: { status: "CANCELLED", cancelledAt: now, cancelledBy: "system:hold_expired" },
+      });
+      const duration = b.endsAt.getTime() - b.startsAt.getTime();
+      const moved = await tx.booking.update({
+        where: { id: b.id },
+        data: {
+          staffId,
+          startsAt: params.startsAt,
+          endsAt: new Date(params.startsAt.getTime() + duration),
+          // Lo que el cliente confirmó / se le recordó era para el horario viejo
+          customerConfirmedAt: null,
+          whatsappRemindedAt: null,
+        },
+        include: fullInclude,
+      });
+      await cancelPendingForBooking(tx, b.id, ["booking_reminder", "booking_confirmed", "booking_rescheduled"]);
+      const payload = payloadOf(moved);
+      if (moved.customer.email && params.notifyCustomer !== false) {
+        await enqueue(tx, {
+          template: "booking_rescheduled",
+          to: moved.customer.email,
+          payload: { ...payload, previousStartsAt: b.startsAt.toISOString() },
+          businessId: b.businessId,
+          bookingId: b.id,
+        });
+      }
+      await enqueueReminder(tx, moved, payload, now);
+      return moved;
+    });
+  } catch (err) {
+    if (isOverlapError(err)) throw new BookingError("SLOT_TAKEN", "Ese horario se pisa con otro turno");
+    throw err;
+  }
 }
 
 /** El cliente tocó "Sí, voy" en el recordatorio. */

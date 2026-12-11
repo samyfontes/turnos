@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { BookingError, cancelBooking, createBooking, getDayAvailability } from "@/lib/bookings";
+import { BookingError, cancelBooking, confirmAttendance, createBooking, getDayAvailability, rescheduleBooking, setBookingOutcome } from "@/lib/bookings";
+import { statsFor } from "@/lib/customers";
 import { localToUtc } from "@/lib/time";
 
 const TZ = "America/Argentina/Mendoza";
@@ -141,5 +142,63 @@ describe("bookings (integración, DB real)", () => {
     await expect(
       cancelBooking({ bookingId: b.id, by: "customer", now: at("08:00") }),
     ).rejects.toMatchObject({ code: "TOO_LATE" });
+  });
+  it("mover un turno: cambia horario, avisa al cliente y reprograma el recordatorio", async () => {
+    const base = { businessId: s.business.id, serviceId: s.service.id, source: "MANUAL" as const, now: NOW };
+    const b = await createBooking({ ...base, staffId: s.juan.id, startsAt: at("10:00"), customer: customer(1) });
+    await confirmAttendance(b.id, NOW);
+    const moved = await rescheduleBooking({ bookingId: b.id, businessId: s.business.id, startsAt: at("11:00"), staffId: s.pedro.id, now: NOW });
+    expect(moved.startsAt).toEqual(at("11:00"));
+    expect(moved.endsAt).toEqual(at("11:30"));
+    expect(moved.staffId).toBe(s.pedro.id);
+    expect(moved.customerConfirmedAt).toBeNull(); // confirmó el horario viejo, no el nuevo
+
+    const notes = await db.notification.findMany({ where: { bookingId: b.id }, orderBy: { createdAt: "asc" } });
+    const reminders = notes.filter((n) => n.template === "booking_reminder");
+    expect(reminders.map((r) => r.status)).toEqual(["CANCELLED", "PENDING"]);
+    expect(reminders[1].scheduledFor).toEqual(new Date(at("11:00").getTime() - 24 * 3_600_000));
+    const resched = notes.find((n) => n.template === "booking_rescheduled");
+    expect(resched?.status).toBe("PENDING");
+    expect((resched?.payload as { previousStartsAt: string }).previousStartsAt).toBe(at("10:00").toISOString());
+  });
+
+  it("mover a un horario ocupado falla sin tocar el turno; volver al horario original sí se puede", async () => {
+    const base = { businessId: s.business.id, serviceId: s.service.id, source: "MANUAL" as const, now: NOW, staffId: s.juan.id };
+    const a = await createBooking({ ...base, startsAt: at("10:00"), customer: customer(1) });
+    await createBooking({ ...base, startsAt: at("11:00"), customer: customer(2) });
+    await expect(rescheduleBooking({ bookingId: a.id, businessId: s.business.id, startsAt: at("11:15"), now: NOW })).rejects.toMatchObject({ code: "SLOT_TAKEN" });
+    expect((await db.booking.findUniqueOrThrow({ where: { id: a.id } })).startsAt).toEqual(at("10:00"));
+    // Correrse 15 min dentro de su propio horario no choca consigo mismo
+    await expect(rescheduleBooking({ bookingId: a.id, businessId: s.business.id, startsAt: at("10:15"), now: NOW })).resolves.toBeTruthy();
+    // Sin avisar al cliente
+    const before = await db.notification.count({ where: { bookingId: a.id, template: "booking_rescheduled" } });
+    await rescheduleBooking({ bookingId: a.id, businessId: s.business.id, startsAt: at("09:00"), notifyCustomer: false, now: NOW });
+    expect(await db.notification.count({ where: { bookingId: a.id, template: "booking_rescheduled" } })).toBe(before);
+  });
+
+  it("no se mueven turnos de otro negocio, cancelados ni a horarios pasados", async () => {
+    const base = { businessId: s.business.id, serviceId: s.service.id, source: "MANUAL" as const, now: NOW, staffId: s.juan.id };
+    const a = await createBooking({ ...base, startsAt: at("10:00"), customer: customer(1) });
+    await expect(rescheduleBooking({ bookingId: a.id, businessId: "otro", startsAt: at("11:00"), now: NOW })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(rescheduleBooking({ bookingId: a.id, businessId: s.business.id, startsAt: new Date(NOW.getTime() - 60_000), now: NOW })).rejects.toBeInstanceOf(BookingError);
+    await cancelBooking({ bookingId: a.id, by: "business", now: NOW });
+    await expect(rescheduleBooking({ bookingId: a.id, businessId: s.business.id, startsAt: at("11:00"), now: NOW })).rejects.toMatchObject({ code: "INVALID" });
+  });
+
+  it("estadísticas del cliente: visitas, gastado, faltas y próximo turno", async () => {
+    const base = { businessId: s.business.id, serviceId: s.service.id, source: "MANUAL" as const, now: NOW, staffId: s.juan.id, customer: customer(1) };
+    const v1 = await createBooking({ ...base, startsAt: at("09:00") });
+    const v2 = await createBooking({ ...base, startsAt: at("09:30") });
+    const ns = await createBooking({ ...base, startsAt: at("10:00") });
+    const cx = await createBooking({ ...base, startsAt: at("10:30") });
+    await createBooking({ ...base, startsAt: at("11:00") });
+    await setBookingOutcome(v1.id, s.business.id, "COMPLETED");
+    await setBookingOutcome(v2.id, s.business.id, "COMPLETED");
+    await setBookingOutcome(ns.id, s.business.id, "NO_SHOW");
+    await cancelBooking({ bookingId: cx.id, by: "business", now: NOW });
+    const st = (await statsFor(s.business.id, [v1.customerId], NOW)).get(v1.customerId)!;
+    expect(st).toMatchObject({ visits: 2, spentArs: 16000, noShows: 1, cancelled: 1 });
+    expect(st.lastVisit).toEqual(at("09:30"));
+    expect(st.next).toEqual(at("11:00"));
   });
 });

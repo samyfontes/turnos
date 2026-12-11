@@ -127,7 +127,7 @@ async function AgendaPageContent({ searchParams }: PageProps<"/panel">) {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="truncate font-semibold">{b.customer.name}</p>
+                      <Link href={`/panel/clientes/${b.customer.id}`} className="truncate font-semibold hover:underline">{b.customer.name}</Link>
                       <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${st.cls}`}>{st.text}</span>
                       {b.depositArs > 0 && b.status !== "HOLD" && (
                         <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-800">Seña {ars(b.depositArs)} ✓</span>
@@ -181,6 +181,11 @@ async function AgendaPageContent({ searchParams }: PageProps<"/panel">) {
                             <button className="rounded-md border border-red-200 px-2 py-1 font-medium text-red-700">No vino</button>
                           </form>
                         </>
+                      )}
+                      {b.status === "CONFIRMED" && !past && (
+                        <Link href={`/panel/turnos/${b.id}/mover`} className="rounded-md border border-neutral-300 px-2 py-1 font-medium">
+                          Mover
+                        </Link>
                       )}
                       {b.status === "CONFIRMED" && !past && (
                         <form action={cancelBookingAction} title={b.depositArs > 0 ? "Se le devuelve la seña al cliente" : undefined}>

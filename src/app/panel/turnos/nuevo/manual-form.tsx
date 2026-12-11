@@ -7,7 +7,17 @@ import { SubmitButton } from "@/components/submit-button";
 
 type Opt = { id: string; name: string };
 
-export function ManualBookingForm({ services, staff, defaultDate }: { services: (Opt & { durationMinutes: number })[]; staff: Opt[]; defaultDate: string }) {
+export function ManualBookingForm({
+  services,
+  staff,
+  defaultDate,
+  customer,
+}: {
+  services: (Opt & { durationMinutes: number })[];
+  staff: Opt[];
+  defaultDate: string;
+  customer?: { name: string; phone: string; email: string };
+}) {
   const [state, action, pending] = useActionState(createManualBooking, undefined);
   return (
     <Card>
@@ -34,9 +44,9 @@ export function ManualBookingForm({ services, staff, defaultDate }: { services: 
           <Field label="Día" name="date" type="date" required defaultValue={defaultDate} />
           <Field label="Hora" name="time" type="time" required step={300} />
         </div>
-        <Field label="Cliente" name="name" required placeholder="Nombre" autoComplete="off" />
-        <Field label="Teléfono" name="phone" required inputMode="tel" placeholder="261 512 3456" autoComplete="off" />
-        <Field label="Email (opcional)" name="email" type="email" hint="Si lo cargás, le llega la confirmación y el recordatorio." autoComplete="off" />
+        <Field label="Cliente" name="name" required placeholder="Nombre" autoComplete="off" defaultValue={customer?.name} />
+        <Field label="Teléfono" name="phone" required inputMode="tel" placeholder="261 512 3456" autoComplete="off" defaultValue={customer?.phone} />
+        <Field label="Email (opcional)" name="email" type="email" hint="Si lo cargás, le llega la confirmación y el recordatorio." autoComplete="off" defaultValue={customer?.email} />
         {state?.error && <Alert>{state.error}</Alert>}
         <SubmitButton className="w-full">Guardar turno</SubmitButton>
       </ActionForm>

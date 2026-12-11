@@ -25,6 +25,7 @@ export type TemplatePayloads = {
   booking_confirmed: BookingPayload;
   booking_reminder: BookingPayload;
   booking_cancelled: BookingPayload;
+  booking_rescheduled: BookingPayload & { previousStartsAt: string };
   owner_new_booking: BookingPayload;
   owner_booking_cancelled: BookingPayload;
   deposit_refunded: BookingPayload & { refundArs: number; reason: "slot_lost" | "cancelled" };
@@ -86,6 +87,20 @@ export const emailTemplates: { [K in TemplateName]: (p: TemplatePayloads[K]) => 
     subject: `Turno cancelado en ${p.businessName}`,
     html: layout(`Tu turno fue cancelado`, [`${esc(p.serviceName)} — ${esc(when(p))} en ${esc(p.businessName)}.`, "Podés sacar otro cuando quieras."]),
     text: `Tu turno de ${p.serviceName} (${when(p)}) en ${p.businessName} fue cancelado.`,
+  }),
+  booking_rescheduled: (p) => ({
+    subject: `Cambiamos tu turno en ${p.businessName} — ${when(p)}`,
+    html: layout(
+      `${p.customerName}, tu turno cambió de horario`,
+      [
+        `<span style="color:#888;text-decoration:line-through">${esc(formatDateTime(new Date(p.previousStartsAt), p.timezone))}</span>`,
+        `Ahora es en <strong>${esc(p.businessName)}</strong>:`,
+        ...detail(p),
+        "Si el nuevo horario no te sirve, cancelalo o escribile al negocio.",
+      ],
+      p.manageUrl ? { label: "Ver o cancelar mi turno", url: p.manageUrl } : undefined,
+    ),
+    text: `Tu turno en ${p.businessName} cambió: ahora es ${p.serviceName} con ${p.staffName}, ${when(p)}.${p.manageUrl ? ` Ver o cancelar: ${p.manageUrl}` : ""}`,
   }),
   owner_new_booking: (p) => ({
     subject: `Nuevo turno: ${p.customerName} — ${when(p)}`,

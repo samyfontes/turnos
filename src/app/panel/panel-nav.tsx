@@ -5,14 +5,19 @@ import { usePathname } from "next/navigation";
 const items = [
   { href: "/panel", label: "Agenda", icon: "📅" },
   { href: "/panel/turnos/nuevo", label: "Nuevo", icon: "➕" },
+  { href: "/panel/clientes", label: "Clientes", icon: "🧑" },
   { href: "/panel/servicios", label: "Servicios", icon: "✂️" },
   { href: "/panel/equipo", label: "Equipo", icon: "👥" },
   { href: "/panel/ajustes", label: "Ajustes", icon: "⚙️" },
 ];
 
+/** Lee la URL: en rutas dinámicas es dato del request, así que el layout lo envuelve en <Suspense> con PanelNavView de fallback. */
 export function PanelNav({ variant }: { variant: "top" | "bottom" }) {
-  const path = usePathname();
-  const active = (href: string) => (href === "/panel" ? path === "/panel" : path.startsWith(href));
+  return <PanelNavView variant={variant} path={usePathname()} />;
+}
+
+export function PanelNavView({ variant, path }: { variant: "top" | "bottom"; path: string | null }) {
+  const active = (href: string) => (path === null ? false : href === "/panel" ? path === "/panel" : path.startsWith(href));
 
   if (variant === "top")
     return (
@@ -30,7 +35,7 @@ export function PanelNav({ variant }: { variant: "top" | "bottom" }) {
     );
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 border-t border-neutral-200 bg-white md:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-6 border-t border-neutral-200 bg-white md:hidden">
       {items.map((i) => (
         <Link
           key={i.href}
