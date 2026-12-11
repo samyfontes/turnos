@@ -45,9 +45,11 @@ export default function Home() {
 
       <section className="mx-auto max-w-4xl px-5 pb-16">
         <div className="rounded-2xl bg-neutral-900 p-6 text-white">
-          <h2 className="text-xl font-bold">Próximamente: seña con Mercado Pago</h2>
+          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-400">Opcional</p>
+          <h2 className="mt-1 text-xl font-bold">Cobrá seña con Mercado Pago</h2>
           <p className="mt-1 text-neutral-300">
-            El cliente deja una seña al reservar y la plata va directo a tu cuenta. El que falta, pierde la seña — no vos.
+            Conectás tu cuenta en un clic y el cliente paga la seña al reservar: la plata va directo a tu Mercado Pago. El que falta,
+            pierde la seña, no vos. Si cancelás vos, se le devuelve sola.
           </p>
         </div>
       </section>
