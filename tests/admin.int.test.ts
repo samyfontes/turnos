@@ -40,15 +40,15 @@ describe("admin", () => {
     expect(isAdminEmail("yo@mail.com")).toBe(false);
   });
 
-  it("registrar pago: activa y suma meses; dos pagos seguidos se acumulan", async () => {
-    const b = await biz("a");
+  it("registrar pago: activa y suma meses desde el fin de la prueba; dos pagos seguidos se acumulan", async () => {
+    const b = await biz("a"); // le quedan 10 días de prueba (hasta el 20/12)
     await markPaid(b.id, 1, NOW);
     let sub = await db.subscription.findUniqueOrThrow({ where: { businessId: b.id } });
     expect(sub.status).toBe("ACTIVE");
-    expect(sub.currentPeriodEnd!.toISOString().slice(0, 10)).toBe("2027-01-10");
+    expect(sub.currentPeriodEnd!.toISOString().slice(0, 10)).toBe("2027-01-20");
     await markPaid(b.id, 1, NOW);
     sub = await db.subscription.findUniqueOrThrow({ where: { businessId: b.id } });
-    expect(sub.currentPeriodEnd!.toISOString().slice(0, 10)).toBe("2027-02-10");
+    expect(sub.currentPeriodEnd!.toISOString().slice(0, 10)).toBe("2027-02-20");
     expect(billingState(sub, new Date("2027-03-01"))).toBe("PAST_DUE");
   });
 
@@ -78,5 +78,14 @@ describe("admin", () => {
     expect(by["tranquilo"].health).toBe("COLD");
     expect(by["pago"].billing).toBe("ACTIVE");
     expect(totals).toMatchObject({ businesses: 4, trial: 3, paying: 1, mrrArs: 20000 });
+  });
+  it("pagar durante la prueba no le come los días que le quedan", async () => {
+    const now = new Date("2026-12-11T12:00:00Z");
+    const owner = await db.user.create({ data: { id: "u-trial", name: "T", email: "trial@test.local" } });
+    const b = await db.business.create({ data: { slug: "trial-pay", name: "T", memberships: { create: { userId: owner.id } } } });
+    await db.subscription.create({ data: { businessId: b.id, status: "TRIAL", priceArs: 20000, trialEndsAt: new Date("2026-12-24T12:00:00Z") } });
+    const sub = await markPaid(b.id, 1, now);
+    expect(sub.status).toBe("ACTIVE");
+    expect(sub.currentPeriodEnd!.toISOString().slice(0, 10)).toBe("2027-01-24");
   });
 });

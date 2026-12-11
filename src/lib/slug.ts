@@ -11,5 +11,5 @@ export function slugify(input: string): string {
 /** Rutas propias de la app que no pueden ser slug de un negocio */
 export const RESERVED_SLUGS = new Set([
   "api", "login", "panel", "onboarding", "t", "admin", "app", "precios", "ayuda",
-  "terminos", "privacidad", "_next", "favicon.ico", "robots.txt", "sitemap.xml",
+  "terminos", "privacidad", "liquidacion", "_next", "favicon.ico", "robots.txt", "sitemap.xml",
 ]);

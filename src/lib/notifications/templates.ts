@@ -34,10 +34,10 @@ export type TemplateName = keyof TemplatePayloads;
 
 export type RenderedEmail = { subject: string; html: string; text: string };
 
-const esc = (s: string) =>
+export const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-function layout(title: string, lines: string[], cta?: { label: string; url: string }, secondary?: { label: string; url: string }) {
+export function layout(title: string, lines: string[], cta?: { label: string; url: string }, secondary?: { label: string; url: string }) {
   const body = lines.map((l) => `<p style="margin:0 0 12px">${l}</p>`).join("");
   const button = cta
     ? `<p style="margin:24px 0"><a href="${esc(cta.url)}" style="background:#111;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">${esc(cta.label)}</a></p>`

@@ -22,3 +22,13 @@ export function verifyBookingToken(token: string): string | null {
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
   return Buffer.from(body, "base64url").toString();
 }
+
+/** Link privado a una liquidación (sin cuenta). Prefijo distinto: un token de turno no sirve para una liquidación. */
+export function createStatementToken(statementId: string): string {
+  return createBookingToken(`statement:${statementId}`);
+}
+
+export function verifyStatementToken(token: string): string | null {
+  const v = verifyBookingToken(token);
+  return v?.startsWith("statement:") ? v.slice("statement:".length) : null;
+}

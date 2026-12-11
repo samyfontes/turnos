@@ -5,6 +5,7 @@ import { requireBusiness } from "@/lib/tenant";
 import { PageHeader } from "@/components/ui";
 import { SettingsForm } from "./settings-form";
 import { LogoutButton } from "./logout-button";
+import { PlanCard } from "./plan-card";
 import { MercadoPagoCard } from "./mercadopago-card";
 import { LogoForm } from "./logo-form";
 import { logoUrl } from "@/lib/social";
@@ -14,7 +15,7 @@ export const metadata = { title: "Ajustes" };
 
 async function AjustesPageContent({ searchParams }: PageProps<"/panel/ajustes">) {
   await io(); // lo que sigue (DB, reloj) es por request: fuera del static shell
-  const { business, user } = await requireBusiness();
+  const { business, user, role } = await requireBusiness();
   const sp = await searchParams;
   const [mpAccount, servicesWithDeposit] = await Promise.all([
     db.mercadoPagoAccount.findUnique({ where: { businessId: business.id }, select: { nickname: true, mpUserId: true, liveMode: true } }),
@@ -31,6 +32,7 @@ async function AjustesPageContent({ searchParams }: PageProps<"/panel/ajustes">)
         canUseTestAccount={process.env.NODE_ENV !== "production" && Boolean(process.env.MP_TEST_ACCESS_TOKEN)}
       />
       <SettingsForm business={business} appUrl={process.env.APP_URL ?? ""} />
+      {role === "OWNER" && <PlanCard businessId={business.id} now={new Date()} />}
       <LogoutButton />
     </div>
   );

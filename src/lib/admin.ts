@@ -129,7 +129,11 @@ function addMonths(d: Date, n: number) {
 /** Cobro manual (transferencia / link de pago): activa y suma meses desde hoy o desde el vencimiento, lo que sea más tarde. */
 export async function markPaid(businessId: string, months: number, now = new Date()) {
   const sub = await db.subscription.findUnique({ where: { businessId } });
-  const from = sub?.currentPeriodEnd && sub.status === "ACTIVE" && sub.currentPeriodEnd > now ? sub.currentPeriodEnd : now;
+  // Desde lo que venza más tarde: el período pago vigente, la prueba gratis que le queda, u hoy
+  const candidates = [now];
+  if (sub?.status === "ACTIVE" && sub.currentPeriodEnd) candidates.push(sub.currentPeriodEnd);
+  if (sub?.status === "TRIAL") candidates.push(sub.trialEndsAt);
+  const from = new Date(Math.max(...candidates.map((d) => d.getTime())));
   const currentPeriodEnd = addMonths(from, months);
   return db.subscription.upsert({
     where: { businessId },

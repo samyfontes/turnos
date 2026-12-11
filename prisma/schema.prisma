@@ -116,6 +116,7 @@ model Business {
   logo          BusinessLogo?
   payments      Payment[]
   closures      BusinessClosure[]
+  statements    Statement[]
 }
 
 /// Logo chico (256 px, webp/jpeg, ~20 KB) redimensionado en el navegador antes de subir.
@@ -402,11 +403,30 @@ enum SubscriptionStatus {
   CANCELLED
 }
 
+enum BillingPlan {
+  /// Monto fijo por mes (priceArs)
+  FIXED
+  /// Por turno online (perBookingArs), con turnos incluidos y tope opcional
+  PER_BOOKING
+}
+
 model Subscription {
   id               String             @id @default(cuid())
   businessId       String             @unique
   status           SubscriptionStatus @default(TRIAL)
+  plan             BillingPlan        @default(FIXED)
+  /// Plan fijo: precio mensual. Plan por turno: tope por defecto si capArs es null.
   priceArs         Int
+  perBookingArs    Int                @default(300)
+  /// Turnos online gratis por mes en el plan por turno
+  includedBookings Int                @default(0)
+  /// Tope mensual del plan por turno (null = usa priceArs; 0 = sin tope)
+  capArs           Int?
+  /// Precio por recordatorio automático de WhatsApp (V2). 0 = no se cobra.
+  whatsappAutoArs  Int                @default(0)
+  /// Descuento (pioneros): % sobre el total, hasta la fecha indicada (null = sin vencimiento)
+  discountPct      Int                @default(0)
+  discountUntil    DateTime?          @db.Timestamptz(3)
   trialEndsAt      DateTime           @db.Timestamptz(3)
   currentPeriodEnd DateTime?          @db.Timestamptz(3)
   mpPreapprovalId  String?            @unique
@@ -414,6 +434,39 @@ model Subscription {
   updatedAt        DateTime           @updatedAt
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+enum StatementStatus {
+  DRAFT
+  SENT
+  PAID
+  VOID
+}
+
+/// Liquidación mensual de un negocio: lo que corresponde cobrarle, con detalle. Los números quedan congelados al generarla.
+/// No es la factura legal (esa se emite en ARCA); es el detalle que se le manda al negocio.
+model Statement {
+  id         String          @id @default(cuid())
+  /// Número correlativo para mostrar (L-0001)
+  number     Int             @unique @default(autoincrement())
+  businessId String
+  /// Mes liquidado, YYYY-MM (hora de Mendoza)
+  period     String
+  status     StatementStatus @default(DRAFT)
+  plan       BillingPlan
+  /// [{ label, detail?, qty, unitArs, amountArs }]
+  lines      Json
+  /// Métricas del mes (turnos, avisos, faltas…), para mostrar
+  metrics    Json
+  totalArs   Int
+  dueAt      DateTime        @db.Timestamptz(3)
+  sentAt     DateTime?       @db.Timestamptz(3)
+  paidAt     DateTime?       @db.Timestamptz(3)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  business   Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, period])
 }
 
 // ───────────────────────── Anti-abuso ─────────────────────────

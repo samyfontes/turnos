@@ -62,6 +62,9 @@ async function AdminContent() {
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <p className="text-neutral-500">{admin.email}</p>
         <div className="flex gap-2">
+          <Link href="/admin/facturacion" className="rounded-full bg-neutral-900 px-3 py-1.5 font-medium text-white">
+            Facturación
+          </Link>
           {ownBusiness ? (
             <Link href="/panel" className="rounded-full border border-neutral-300 px-3 py-1.5 font-medium">
               Ir a mi panel ({ownBusiness.business.name})
