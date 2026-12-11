@@ -1,6 +1,6 @@
 # TurnOS v2 — Plan de reconstrucción
 
-> Estado: **borrador para aprobar** · 2026-12-10
+> Estado: **aprobado, en construcción** · actualizado 2026-12-10
 > Repos viejos (`turn-OS-backend/frontend/mobile`) quedan como referencia, no se migra código.
 
 ## 1. Qué vendemos (y qué no)
@@ -111,6 +111,13 @@ Exclusion constraint en Postgres sobre `(staffId, tstzrange(startsAt, endsAt))` 
 Total V1 ≈ 80 h ⇒ **~2,5–3 meses** a este ritmo. Los pioneros entran en M1 (mes 1), no al final.
 
 **Métrica de éxito a 90 días:** 3 barberías pagando, ≥10 reservas/semana por el link cada una, ≥1 renovó 2 meses seguidos.
+
+## 6b. Progreso
+- [x] **M1 base** — agenda, página pública, turno manual, servicios, equipo/horarios/francos, ajustes, onboarding con trial, login por magic link. Anti doble turno en DB.
+- [x] **M2 (mayormente)** — outbox + dispatcher con reintentos, confirmación, recordatorio 24 h/2 h, página para confirmar/cancelar con link firmado, marcar "vino / no vino".
+- [ ] Deploy (Vercel + Neon + Resend + dominio) — **siguiente**
+- [ ] M3 señas Mercado Pago · [ ] M4 suscripción · [ ] V2 WhatsApp
+- [ ] M0 ventas: guion en `docs/VENTAS-M0.md`
 
 ## 7. Decisiones abiertas
 - [ ] Resend vs Brevo.
