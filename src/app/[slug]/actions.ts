@@ -1,0 +1,44 @@
+"use server";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { BookingError, createBooking } from "@/lib/bookings";
+import { createBookingToken } from "@/lib/signed-links";
+
+export type PublicBookingState = { error?: string; slotTaken?: boolean } | undefined;
+
+const schema = z.object({
+  slug: z.string().min(1),
+  serviceId: z.string().min(1),
+  staffId: z.string().min(1), // "any" = cualquiera
+  startsAt: z.string().datetime(),
+  name: z.string().trim().min(2, "Poné tu nombre").max(60),
+  phone: z.string().trim().min(6, "Poné tu celular"),
+  email: z.string().trim().email("Revisá el email"),
+  website: z.string().max(0).optional(), // honeypot anti-bots
+});
+
+export async function bookPublic(_: PublicBookingState, formData: FormData): Promise<PublicBookingState> {
+  const parsed = schema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const d = parsed.data;
+  const business = await db.business.findUnique({ where: { slug: d.slug }, select: { id: true } });
+  if (!business) return { error: "Negocio no encontrado" };
+
+  let bookingId: string;
+  try {
+    const booking = await createBooking({
+      businessId: business.id,
+      serviceId: d.serviceId,
+      staffId: d.staffId === "any" ? null : d.staffId,
+      startsAt: new Date(d.startsAt),
+      customer: { name: d.name, phone: d.phone, email: d.email },
+      source: "PUBLIC",
+    });
+    bookingId = booking.id;
+  } catch (e) {
+    if (e instanceof BookingError) return { error: e.message, slotTaken: e.code === "SLOT_TAKEN" };
+    throw e;
+  }
+  redirect(`/t/${createBookingToken(bookingId)}?nuevo=1`);
+}

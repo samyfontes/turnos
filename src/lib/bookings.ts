@@ -1,0 +1,339 @@
+import "server-only";
+import { db } from "./db";
+import type { Prisma } from "@/generated/prisma/client";
+import { computeSlots } from "./availability";
+import { addDays, localDateOf, localToUtc, weekdayOf } from "./time";
+import { normalizeArPhone } from "./phone";
+import { createBookingToken } from "./signed-links";
+import { cancelPendingForBooking, enqueue, reminderTime } from "./notifications/outbox";
+import type { BookingPayload } from "./notifications/templates";
+
+type Tx = Prisma.TransactionClient;
+
+export class BookingError extends Error {
+  constructor(
+    public code: "SLOT_TAKEN" | "INVALID" | "NOT_FOUND" | "TOO_LATE",
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
+export const manageUrl = (bookingId: string) => `${appUrl()}/t/${createBookingToken(bookingId)}`;
+
+/** Postgres exclusion_violation (23P01): el constraint Booking_no_overlap rechazó el solape. */
+function isOverlapError(err: unknown): boolean {
+  const seen = new Set<unknown>();
+  const walk = (e: unknown): boolean => {
+    if (!e || typeof e !== "object" || seen.has(e)) return false;
+    seen.add(e);
+    const o = e as Record<string, unknown>;
+    if (o.code === "23P01" || o.originalCode === "23P01") return true;
+    if (typeof o.message === "string" && o.message.includes("Booking_no_overlap")) return true;
+    return walk(o.cause) || walk(o.meta) || walk(o.driverAdapterError);
+  };
+  return walk(err);
+}
+
+// ───────────────────────── Disponibilidad ─────────────────────────
+
+export type StaffSlots = { staffId: string; staffName: string; slots: Date[] };
+
+/** Slots libres de un día para un servicio, por profesional (o para uno solo). */
+export async function getDayAvailability(params: {
+  businessId: string;
+  serviceId: string;
+  date: string;
+  staffId?: string | null;
+  now?: Date;
+}): Promise<StaffSlots[]> {
+  const now = params.now ?? new Date();
+  const business = await db.business.findUniqueOrThrow({ where: { id: params.businessId } });
+  const service = await db.service.findFirst({
+    where: { id: params.serviceId, businessId: business.id, active: true },
+  });
+  if (!service) return [];
+
+  // Fuera de la ventana de reserva
+  const today = localDateOf(now, business.timezone);
+  if (params.date < today || params.date > addDays(today, business.maxDaysAhead)) return [];
+
+  const dayStart = localToUtc(params.date, 0, business.timezone);
+  const dayEnd = localToUtc(addDays(params.date, 1), 0, business.timezone);
+  const weekday = weekdayOf(params.date);
+
+  const staff = await db.staff.findMany({
+    where: {
+      businessId: business.id,
+      active: true,
+      services: { some: { serviceId: service.id } },
+      ...(params.staffId ? { id: params.staffId } : {}),
+    },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    include: {
+      workingHours: { where: { weekday } },
+      timeOff: { where: { startsAt: { lt: dayEnd }, endsAt: { gt: dayStart } } },
+      bookings: {
+        where: {
+          startsAt: { lt: dayEnd },
+          endsAt: { gt: dayStart },
+          OR: [{ status: "CONFIRMED" }, { status: "HOLD", holdExpiresAt: { gt: now } }],
+        },
+        select: { startsAt: true, endsAt: true },
+      },
+    },
+  });
+
+  return staff.map((s) => ({
+    staffId: s.id,
+    staffName: s.name,
+    slots: computeSlots({
+      date: params.date,
+      timezone: business.timezone,
+      durationMinutes: service.durationMinutes,
+      stepMinutes: business.slotStepMinutes,
+      windows: s.workingHours,
+      busy: [...s.bookings, ...s.timeOff],
+      now,
+      minNoticeMinutes: business.minNoticeMinutes,
+    }),
+  }));
+}
+
+// ───────────────────────── Crear ─────────────────────────
+
+export type CreateBookingInput = {
+  businessId: string;
+  serviceId: string;
+  /** null = "cualquier profesional" (se asigna el primero libre) */
+  staffId: string | null;
+  startsAt: Date;
+  customer: { name: string; phone: string; email?: string | null };
+  source: "PUBLIC" | "MANUAL";
+  notes?: string | null;
+  now?: Date;
+};
+
+export async function createBooking(input: CreateBookingInput) {
+  const now = input.now ?? new Date();
+  const name = input.customer.name.trim();
+  const phone = normalizeArPhone(input.customer.phone);
+  const email = input.customer.email?.trim().toLowerCase() || null;
+  if (!name) throw new BookingError("INVALID", "Falta el nombre");
+  if (!phone) throw new BookingError("INVALID", "El teléfono no parece válido");
+  if (input.source === "PUBLIC" && !email) throw new BookingError("INVALID", "Falta el email");
+
+  const service = await db.service.findFirst({
+    where: { id: input.serviceId, businessId: input.businessId, active: true },
+    include: { business: true },
+  });
+  if (!service) throw new BookingError("NOT_FOUND", "Servicio no encontrado");
+  const business = service.business;
+  const endsAt = new Date(input.startsAt.getTime() + service.durationMinutes * 60_000);
+
+  // Candidatos: para reservas públicas, solo profesionales con ese horario libre según su agenda.
+  // Para manuales, el dueño puede cargar fuera de horario (el constraint igual impide solapes).
+  let candidates: string[];
+  if (input.source === "PUBLIC") {
+    const date = localDateOf(input.startsAt, business.timezone);
+    const availability = await getDayAvailability({
+      businessId: business.id,
+      serviceId: service.id,
+      date,
+      staffId: input.staffId,
+      now,
+    });
+    candidates = availability
+      .filter((a) => a.slots.some((s) => s.getTime() === input.startsAt.getTime()))
+      .map((a) => a.staffId);
+    if (candidates.length === 0) throw new BookingError("SLOT_TAKEN", "Ese horario ya no está disponible");
+  } else {
+    if (!input.staffId) throw new BookingError("INVALID", "Elegí un profesional");
+    candidates = [input.staffId];
+  }
+
+  for (const staffId of candidates) {
+    try {
+      return await db.$transaction(async (tx) => {
+        // Liberar HOLDs vencidos de este profesional para que no bloqueen el constraint
+        await tx.booking.updateMany({
+          where: { staffId, status: "HOLD", holdExpiresAt: { lt: now } },
+          data: { status: "CANCELLED", cancelledAt: now, cancelledBy: "system:hold_expired" },
+        });
+
+        const customer = await tx.customer.upsert({
+          where: { businessId_phone: { businessId: business.id, phone } },
+          create: { businessId: business.id, name, phone, email },
+          update: { name, ...(email ? { email } : {}) },
+        });
+
+        // M3: si service.depositArs > 0 y source PUBLIC → status HOLD + preferencia de Mercado Pago.
+        const booking = await tx.booking.create({
+          data: {
+            businessId: business.id,
+            staffId,
+            serviceId: service.id,
+            customerId: customer.id,
+            startsAt: input.startsAt,
+            endsAt,
+            status: "CONFIRMED",
+            source: input.source,
+            priceArs: service.priceArs,
+            notes: input.notes ?? null,
+          },
+          include: { staff: true, service: true, customer: true, business: true },
+        });
+
+        await enqueueConfirmed(tx, booking, now);
+        return booking;
+      });
+    } catch (err) {
+      if (isOverlapError(err)) continue; // otro cliente ganó este profesional; probar el siguiente
+      throw err;
+    }
+  }
+  throw new BookingError("SLOT_TAKEN", "Ese horario ya no está disponible");
+}
+
+type FullBooking = Prisma.BookingGetPayload<{
+  include: { staff: true; service: true; customer: true; business: true };
+}>;
+
+function payloadOf(b: FullBooking): BookingPayload {
+  return {
+    businessName: b.business.name,
+    businessPhone: b.business.phone,
+    businessAddress: b.business.address,
+    customerName: b.customer.name,
+    serviceName: b.service.name,
+    staffName: b.staff.name,
+    startsAt: b.startsAt.toISOString(),
+    timezone: b.business.timezone,
+    priceArs: b.priceArs,
+    manageUrl: manageUrl(b.id),
+    panelUrl: `${appUrl()}/panel`,
+  };
+}
+
+async function ownerEmails(tx: Tx, businessId: string) {
+  const owners = await tx.membership.findMany({
+    where: { businessId, role: "OWNER" },
+    select: { user: { select: { email: true } } },
+  });
+  return owners.map((o) => o.user.email);
+}
+
+async function enqueueConfirmed(tx: Tx, b: FullBooking, now: Date) {
+  const payload = payloadOf(b);
+  if (b.customer.email) {
+    await enqueue(tx, {
+      template: "booking_confirmed",
+      to: b.customer.email,
+      payload,
+      businessId: b.businessId,
+      bookingId: b.id,
+      dedupeKey: `booking_confirmed:${b.id}`,
+    });
+    const at = reminderTime(b.startsAt, now);
+    if (at) {
+      await enqueue(tx, {
+        template: "booking_reminder",
+        to: b.customer.email,
+        payload,
+        scheduledFor: at,
+        businessId: b.businessId,
+        bookingId: b.id,
+        dedupeKey: `booking_reminder:${b.id}`,
+      });
+    }
+  }
+  // Al dueño solo le avisamos de las reservas que no cargó él
+  if (b.source === "PUBLIC") {
+    for (const to of await ownerEmails(tx, b.businessId)) {
+      await enqueue(tx, {
+        template: "owner_new_booking",
+        to,
+        payload,
+        businessId: b.businessId,
+        bookingId: b.id,
+        dedupeKey: `owner_new_booking:${b.id}:${to}`,
+      });
+    }
+  }
+}
+
+// ───────────────────────── Cancelar / confirmar ─────────────────────────
+
+const fullInclude = { staff: true, service: true, customer: true, business: true } as const;
+
+export async function cancelBooking(params: {
+  bookingId: string;
+  by: "customer" | "business";
+  userId?: string;
+  now?: Date;
+}) {
+  const now = params.now ?? new Date();
+  return db.$transaction(async (tx) => {
+    const b = await tx.booking.findUnique({ where: { id: params.bookingId }, include: fullInclude });
+    if (!b) throw new BookingError("NOT_FOUND", "Turno no encontrado");
+    if (b.status === "CANCELLED") return b;
+    if (b.status !== "CONFIRMED" && b.status !== "HOLD")
+      throw new BookingError("INVALID", "Este turno ya no se puede cancelar");
+    if (params.by === "customer") {
+      const limit = b.startsAt.getTime() - b.business.cancelUntilHours * 3_600_000;
+      if (now.getTime() > limit)
+        throw new BookingError(
+          "TOO_LATE",
+          `Solo se puede cancelar hasta ${b.business.cancelUntilHours} h antes. Escribile al negocio.`,
+        );
+    }
+
+    const updated = await tx.booking.update({
+      where: { id: b.id },
+      data: {
+        status: "CANCELLED",
+        cancelledAt: now,
+        cancelledBy: params.by === "customer" ? "customer" : `user:${params.userId ?? "?"}`,
+      },
+      include: fullInclude,
+    });
+    await cancelPendingForBooking(tx, b.id);
+
+    const payload = payloadOf(updated);
+    if (params.by === "customer") {
+      for (const to of await ownerEmails(tx, b.businessId)) {
+        await enqueue(tx, { template: "owner_booking_cancelled", to, payload, businessId: b.businessId, bookingId: b.id });
+      }
+    } else if (b.customer.email) {
+      await enqueue(tx, { template: "booking_cancelled", to: b.customer.email, payload, businessId: b.businessId, bookingId: b.id });
+    }
+    return updated;
+  });
+}
+
+/** El cliente tocó "Sí, voy" en el recordatorio. */
+export async function confirmAttendance(bookingId: string, now = new Date()) {
+  const b = await db.booking.findUnique({ where: { id: bookingId } });
+  if (!b) throw new BookingError("NOT_FOUND", "Turno no encontrado");
+  if (b.status !== "CONFIRMED") return b;
+  if (b.customerConfirmedAt) return b;
+  return db.booking.update({ where: { id: bookingId }, data: { customerConfirmedAt: now } });
+}
+
+export async function setBookingOutcome(bookingId: string, businessId: string, status: "COMPLETED" | "NO_SHOW") {
+  const res = await db.booking.updateMany({
+    where: { id: bookingId, businessId, status: "CONFIRMED" },
+    data: { status },
+  });
+  if (res.count === 0) throw new BookingError("INVALID", "No se pudo actualizar el turno");
+}
+
+/** Cron: libera HOLDs vencidos (señas no pagadas). */
+export async function releaseExpiredHolds(now = new Date()) {
+  const res = await db.booking.updateMany({
+    where: { status: "HOLD", holdExpiresAt: { lt: now } },
+    data: { status: "CANCELLED", cancelledAt: now, cancelledBy: "system:hold_expired" },
+  });
+  return res.count;
+}

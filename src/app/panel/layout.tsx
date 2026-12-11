@@ -1,0 +1,47 @@
+import { io } from "next/cache";
+import Link from "next/link";
+import { Suspense } from "react";
+import { requireBusiness } from "@/lib/tenant";
+import { requestTime } from "@/lib/time";
+import { PanelNav } from "./panel-nav";
+
+/** Parte del header que depende de la sesión: va detrás de Suspense para no bloquear el layout. */
+async function BusinessBar() {
+  await io(); // lo que sigue (DB, reloj) es por request: fuera del static shell
+  const { business } = await requireBusiness();
+  const sub = business.subscription;
+  const trialDays =
+    sub?.status === "TRIAL" ? Math.max(0, Math.ceil((sub.trialEndsAt.getTime() - requestTime()) / 86_400_000)) : null;
+  return (
+    <>
+      <Link href="/panel" className="truncate font-bold">{business.name}</Link>
+      <div className="flex items-center gap-2 text-xs">
+        {trialDays !== null && (
+          <span className="rounded-full bg-amber-100 px-2 py-1 font-medium text-amber-800">
+            Prueba: {trialDays} {trialDays === 1 ? "día" : "días"}
+          </span>
+        )}
+        <a href={`/${business.slug}`} target="_blank" className="rounded-full border border-neutral-300 px-2 py-1 font-medium">
+          Ver mi página ↗
+        </a>
+      </div>
+    </>
+  );
+}
+
+export default function PanelLayout({ children }: LayoutProps<"/panel">) {
+  return (
+    <div className="flex min-h-full flex-1 flex-col pb-20 md:pb-0">
+      <header className="sticky top-0 z-10 border-b border-neutral-200 bg-white/90 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-3 px-4">
+          <Suspense fallback={<span className="h-5 w-32 animate-pulse rounded bg-neutral-200" />}>
+            <BusinessBar />
+          </Suspense>
+        </div>
+        <PanelNav variant="top" />
+      </header>
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-5">{children}</main>
+      <PanelNav variant="bottom" />
+    </div>
+  );
+}

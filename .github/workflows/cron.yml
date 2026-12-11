@@ -1,0 +1,16 @@
+# Dispara el despachador de notificaciones cada 10 min.
+# Alternativa gratis a Vercel Cron (en el plan Hobby solo corre 1 vez por día, no sirve para recordatorios).
+# Secrets del repo: APP_URL (https://turn-os.com) y CRON_SECRET (el mismo que en Vercel).
+name: cron-dispatch
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Llamar /api/cron/dispatch
+        run: |
+          curl -fsS -m 60 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ secrets.APP_URL }}/api/cron/dispatch"

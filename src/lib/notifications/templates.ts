@@ -1,0 +1,104 @@
+import { formatDateTime } from "../time";
+
+/**
+ * Plantillas por nombre. El mismo nombre se usará como plantilla de WhatsApp en V2
+ * (Meta exige plantillas aprobadas con parámetros), por eso el payload es plano y autocontenido.
+ */
+export type BookingPayload = {
+  businessName: string;
+  businessPhone?: string | null;
+  businessAddress?: string | null;
+  customerName: string;
+  serviceName: string;
+  staffName: string;
+  startsAt: string; // ISO
+  timezone: string;
+  priceArs: number;
+  manageUrl?: string;
+  panelUrl?: string;
+};
+
+export type TemplatePayloads = {
+  booking_confirmed: BookingPayload;
+  booking_reminder: BookingPayload;
+  booking_cancelled: BookingPayload;
+  owner_new_booking: BookingPayload;
+  owner_booking_cancelled: BookingPayload;
+};
+export type TemplateName = keyof TemplatePayloads;
+
+export type RenderedEmail = { subject: string; html: string; text: string };
+
+const esc = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+function layout(title: string, lines: string[], cta?: { label: string; url: string }, secondary?: { label: string; url: string }) {
+  const body = lines.map((l) => `<p style="margin:0 0 12px">${l}</p>`).join("");
+  const button = cta
+    ? `<p style="margin:24px 0"><a href="${esc(cta.url)}" style="background:#111;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">${esc(cta.label)}</a></p>`
+    : "";
+  const second = secondary
+    ? `<p style="margin:0 0 12px"><a href="${esc(secondary.url)}" style="color:#555">${esc(secondary.label)}</a></p>`
+    : "";
+  return `<!doctype html><html><body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#f6f6f6;padding:24px;color:#111">
+<div style="max-width:480px;margin:auto;background:#fff;border-radius:12px;padding:28px">
+<h1 style="font-size:20px;margin:0 0 16px">${esc(title)}</h1>${body}${button}${second}
+<p style="margin-top:28px;font-size:12px;color:#888">Enviado por TurnOS</p></div></body></html>`;
+}
+
+const when = (p: BookingPayload) => formatDateTime(new Date(p.startsAt), p.timezone);
+const ars = (n: number) => `$${n.toLocaleString("es-AR")}`;
+
+function detail(p: BookingPayload) {
+  return [
+    `<strong>${esc(p.serviceName)}</strong> con ${esc(p.staffName)}`,
+    `📅 ${esc(when(p))}`,
+    ...(p.businessAddress ? [`📍 ${esc(p.businessAddress)}`] : []),
+    `💲 ${ars(p.priceArs)}`,
+  ];
+}
+
+export const emailTemplates: { [K in TemplateName]: (p: TemplatePayloads[K]) => RenderedEmail } = {
+  booking_confirmed: (p) => ({
+    subject: `Turno confirmado en ${p.businessName} — ${when(p)}`,
+    html: layout(
+      `¡Listo, ${p.customerName}! Tu turno está confirmado`,
+      [`En <strong>${esc(p.businessName)}</strong>:`, ...detail(p), "Si no podés venir, cancelalo así se lo damos a otra persona."],
+      p.manageUrl ? { label: "Ver o cancelar mi turno", url: p.manageUrl } : undefined,
+    ),
+    text: `Turno confirmado en ${p.businessName}: ${p.serviceName} con ${p.staffName}, ${when(p)}.${p.manageUrl ? ` Ver o cancelar: ${p.manageUrl}` : ""}`,
+  }),
+  booking_reminder: (p) => ({
+    subject: `Recordatorio: tu turno en ${p.businessName} es ${when(p)}`,
+    html: layout(
+      `${p.customerName}, te esperamos`,
+      [`Te recordamos tu turno en <strong>${esc(p.businessName)}</strong>:`, ...detail(p), "¿Venís? Confirmalo con un toque. Si no podés, cancelalo y liberamos el horario."],
+      p.manageUrl ? { label: "Sí, voy", url: `${p.manageUrl}?accion=confirmar` } : undefined,
+      p.manageUrl ? { label: "No puedo ir, cancelar", url: `${p.manageUrl}?accion=cancelar` } : undefined,
+    ),
+    text: `Recordatorio: ${p.serviceName} en ${p.businessName}, ${when(p)}.${p.manageUrl ? ` Confirmar o cancelar: ${p.manageUrl}` : ""}`,
+  }),
+  booking_cancelled: (p) => ({
+    subject: `Turno cancelado en ${p.businessName}`,
+    html: layout(`Tu turno fue cancelado`, [`${esc(p.serviceName)} — ${esc(when(p))} en ${esc(p.businessName)}.`, "Podés sacar otro cuando quieras."]),
+    text: `Tu turno de ${p.serviceName} (${when(p)}) en ${p.businessName} fue cancelado.`,
+  }),
+  owner_new_booking: (p) => ({
+    subject: `Nuevo turno: ${p.customerName} — ${when(p)}`,
+    html: layout(`Nuevo turno reservado`, [`<strong>${esc(p.customerName)}</strong>`, ...detail(p)], p.panelUrl ? { label: "Ver agenda", url: p.panelUrl } : undefined),
+    text: `Nuevo turno: ${p.customerName}, ${p.serviceName} con ${p.staffName}, ${when(p)}.`,
+  }),
+  owner_booking_cancelled: (p) => ({
+    subject: `Cancelado: ${p.customerName} — ${when(p)}`,
+    html: layout(`Un cliente canceló`, [`<strong>${esc(p.customerName)}</strong> canceló ${esc(p.serviceName)} con ${esc(p.staffName)} (${esc(when(p))}).`, "El horario volvió a quedar libre en tu página."], p.panelUrl ? { label: "Ver agenda", url: p.panelUrl } : undefined),
+    text: `${p.customerName} canceló ${p.serviceName} (${when(p)}). El horario quedó libre.`,
+  }),
+};
+
+export function magicLinkEmail({ url }: { url: string }): RenderedEmail {
+  return {
+    subject: "Tu link para entrar a TurnOS",
+    html: layout("Entrá a TurnOS", ["Tocá el botón para entrar. El link vence en 15 minutos."], { label: "Entrar", url }),
+    text: `Entrá a TurnOS: ${url} (vence en 15 minutos)`,
+  };
+}
