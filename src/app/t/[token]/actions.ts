@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { BookingError, cancelBooking, confirmAttendance } from "@/lib/bookings";
 import { verifyBookingToken } from "@/lib/signed-links";
 import { processRefunds } from "@/lib/mercadopago/deposits";
+import { clientIp, consume, LIMITS, RateLimitError } from "@/lib/rate-limit";
 
 export type ManageState = { error?: string } | undefined;
 
@@ -10,6 +11,8 @@ export async function manageBooking(_: ManageState, formData: FormData): Promise
   const token = String(formData.get("token"));
   const bookingId = verifyBookingToken(token);
   if (!bookingId) return { error: "Link inválido" };
+  const limit = await consume(`manage:ip:${await clientIp()}`, LIMITS.managePerIp);
+  if (!limit.allowed) return { error: new RateLimitError(limit.retryAfter ?? 60).message };
   try {
     if (formData.get("op") === "cancel") {
       await cancelBooking({ bookingId, by: "customer" });

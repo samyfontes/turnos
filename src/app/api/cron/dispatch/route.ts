@@ -1,6 +1,7 @@
 import { releaseExpiredHolds } from "@/lib/bookings";
 import { dispatchDue } from "@/lib/notifications/dispatcher";
 import { processRefunds, reconcileHeldDeposits } from "@/lib/mercadopago/deposits";
+import { purgeRateLimits } from "@/lib/rate-limit";
 
 /** Disparado cada 15 min por Vercel Schedules (o cualquier cron que haga GET con el header). Protegido con CRON_SECRET. */
 export async function GET(request: Request) {
@@ -13,5 +14,6 @@ export async function GET(request: Request) {
   const released = await releaseExpiredHolds();
   const refunded = await processRefunds();
   const result = await dispatchDue();
-  return Response.json({ depositsConfirmed, released, refunded, ...result });
+  const rateLimitsPurged = await purgeRateLimits();
+  return Response.json({ depositsConfirmed, released, refunded, rateLimitsPurged, ...result });
 }

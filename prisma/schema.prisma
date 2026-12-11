@@ -401,3 +401,15 @@ model Subscription {
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 }
+
+// ───────────────────────── Anti-abuso ─────────────────────────
+
+/// Contador de ventana fija para límites de pedidos (login, reservas, pagos). Ver lib/rate-limit.ts.
+/// Vive en Postgres (no en memoria) porque en serverless cada instancia tendría su propio contador.
+model RateLimit {
+  key         String   @id
+  count       Int
+  windowStart DateTime @db.Timestamptz(3)
+
+  @@index([windowStart])
+}

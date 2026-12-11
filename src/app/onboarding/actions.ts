@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
+import { consume, LIMITS, RateLimitError } from "@/lib/rate-limit";
 import { RESERVED_SLUGS, slugify } from "@/lib/slug";
 import { normalizeArPhone } from "@/lib/phone";
 
@@ -30,6 +31,8 @@ async function uniqueSlug(name: string) {
 
 export async function createBusiness(_: OnboardingState, formData: FormData): Promise<OnboardingState> {
   const user = await requireUser();
+  const limit = await consume(`onboarding:${user.id}`, LIMITS.onboardingPerUser);
+  if (!limit.allowed) return { error: new RateLimitError(limit.retryAfter ?? 3600).message };
   const parsed = schema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { name, ownerName, address } = parsed.data;

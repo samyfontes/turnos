@@ -5,13 +5,13 @@ import { Alert, Button } from "@/components/ui";
 
 export function LoginForm({ google }: { google: boolean }) {
   const [email, setEmail] = useState("");
-  const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "error" | "limited">("idle");
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setState("sending");
     const { error } = await authClient.signIn.magicLink({ email, callbackURL: "/panel" });
-    setState(error ? "error" : "sent");
+    setState(!error ? "sent" : error.status === 429 ? "limited" : "error");
   }
 
   if (state === "sent")
@@ -37,6 +37,7 @@ export function LoginForm({ google }: { google: boolean }) {
           />
         </label>
         {state === "error" && <Alert>No pudimos mandar el link. Probá de nuevo.</Alert>}
+        {state === "limited" && <Alert>Pediste muchos links seguidos. Esperá unos minutos y probá de nuevo.</Alert>}
         <Button type="submit" className="w-full" disabled={state === "sending"}>
           {state === "sending" ? "Enviando…" : "Mandame el link"}
         </Button>

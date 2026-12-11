@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { BookingError, createBooking } from "@/lib/bookings";
 import { createBookingToken } from "@/lib/signed-links";
 import { startDepositCheckout } from "@/lib/mercadopago/deposits";
+import { clientIp, enforce, LIMITS, RateLimitError } from "@/lib/rate-limit";
 
 export type PublicBookingState = { error?: string; slotTaken?: boolean } | undefined;
 
@@ -25,6 +26,18 @@ export async function bookPublic(_: PublicBookingState, formData: FormData): Pro
   const d = parsed.data;
   const business = await db.business.findUnique({ where: { slug: d.slug }, select: { id: true } });
   if (!business) return { error: "Negocio no encontrado" };
+
+  try {
+    const ip = await clientIp();
+    await enforce([
+      { key: `book:ip:${ip}`, rule: LIMITS.bookingPerIp },
+      { key: `book:phone:${business.id}:${d.phone.replace(/\D/g, "")}`, rule: LIMITS.bookingPerPhone },
+      { key: `book:biz:${business.id}`, rule: LIMITS.bookingPerBusiness },
+    ]);
+  } catch (e) {
+    if (e instanceof RateLimitError) return { error: e.message };
+    throw e;
+  }
 
   let bookingId: string;
   let held = false;
