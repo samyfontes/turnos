@@ -68,6 +68,12 @@ export async function getDayAvailability(params: {
   const dayEnd = localToUtc(addDays(params.date, 1), 0, business.timezone);
   const weekday = weekdayOf(params.date);
 
+  // Cierres del local (feriados, vacaciones): bloquean a todos
+  const closures = await db.businessClosure.findMany({
+    where: { businessId: business.id, startsAt: { lt: dayEnd }, endsAt: { gt: dayStart } },
+    select: { startsAt: true, endsAt: true },
+  });
+
   const staff = await db.staff.findMany({
     where: {
       businessId: business.id,
@@ -100,7 +106,7 @@ export async function getDayAvailability(params: {
       durationMinutes: service.durationMinutes,
       stepMinutes: business.slotStepMinutes,
       windows: s.workingHours,
-      busy: [...s.bookings, ...s.timeOff],
+      busy: [...s.bookings, ...s.timeOff, ...closures],
       now,
       minNoticeMinutes: business.minNoticeMinutes,
     }),

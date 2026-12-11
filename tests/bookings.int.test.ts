@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { BookingError, cancelBooking, confirmAttendance, createBooking, getDayAvailability, rescheduleBooking, setBookingOutcome } from "@/lib/bookings";
 import { statsFor } from "@/lib/customers";
+import { createClosure, upcomingClosures } from "@/lib/closures";
 import { localToUtc } from "@/lib/time";
 
 const TZ = "America/Argentina/Mendoza";
@@ -14,7 +15,7 @@ const at = (hhmm: string) => {
 
 async function seed() {
   await db.$executeRawUnsafe(
-    `TRUNCATE "Notification","Booking","Customer","StaffService","WorkingHours","TimeOff","Staff","Service","Subscription","Membership","Business","user" CASCADE`,
+    `TRUNCATE "BusinessClosure","Notification","Booking","Customer","StaffService","WorkingHours","TimeOff","Staff","Service","Subscription","Membership","Business","user" CASCADE`,
   );
   const owner = await db.user.create({ data: { id: "u1", name: "Dueño", email: "duenio@test.local" } });
   const business = await db.business.create({
@@ -200,5 +201,27 @@ describe("bookings (integración, DB real)", () => {
     expect(st).toMatchObject({ visits: 2, spentArs: 16000, noShows: 1, cancelled: 1 });
     expect(st.lastVisit).toEqual(at("09:30"));
     expect(st.next).toEqual(at("11:00"));
+  });
+  it("cierre del local: bloquea a todos los profesionales y avisa de turnos que quedaron adentro", async () => {
+    const tz = TZ;
+    const b = await createBooking({ businessId: s.business.id, serviceId: s.service.id, staffId: s.juan.id, startsAt: at("09:00"), source: "MANUAL", customer: customer(1), now: NOW });
+    // Cierre parcial: desde las 10:00 hasta el fin del día
+    await createClosure({ businessId: s.business.id, timezone: tz, from: DATE, to: DATE, fromTime: "10:00", now: NOW });
+    const avail = await getDayAvailability({ businessId: s.business.id, serviceId: s.service.id, date: DATE, now: NOW });
+    for (const a of avail) expect(a.slots.every((x) => x < at("10:00"))).toBe(true);
+    expect(avail.find((a) => a.staffId === s.pedro.id)!.slots.length).toBeGreaterThan(0); // a la mañana sí
+
+    // Día entero: nadie tiene horarios, y el turno de las 09:00 aparece como afectado
+    await createClosure({ businessId: s.business.id, timezone: tz, from: DATE, to: DATE, reason: "Feriado", now: NOW });
+    const all = await getDayAvailability({ businessId: s.business.id, serviceId: s.service.id, date: DATE, now: NOW });
+    expect(all.every((a) => a.slots.length === 0)).toBe(true);
+    await expect(createBooking({ businessId: s.business.id, serviceId: s.service.id, staffId: null, startsAt: at("11:00"), source: "PUBLIC", customer: customer(2), now: NOW })).rejects.toMatchObject({ code: "SLOT_TAKEN" });
+    const list = await upcomingClosures(s.business.id, NOW);
+    expect(list.find((c) => c.reason === "Feriado")!.bookings.map((x) => x.id)).toEqual([b.id]);
+  });
+
+  it("cierre: valida fechas", async () => {
+    await expect(createClosure({ businessId: s.business.id, timezone: TZ, from: "2026-12-01", to: "2026-12-01", now: NOW })).rejects.toThrow("ya pasó");
+    await expect(createClosure({ businessId: s.business.id, timezone: TZ, from: DATE, to: DATE, fromTime: "15:00", toTime: "10:00", now: NOW })).rejects.toThrow("terminar después");
   });
 });

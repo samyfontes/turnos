@@ -7,7 +7,12 @@ import { formatRanges } from "@/lib/hours";
 import { localDateOf, addDays, weekdayName } from "@/lib/time";
 import { Card, PageHeader } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
-import { addStaff, addTimeOff, removeTimeOff, toggleStaff } from "./actions";
+import { addStaff, addTimeOff, closeHoliday, removeClosure, removeTimeOff, toggleStaff } from "./actions";
+import { ClosureForm } from "./closure-form";
+import { upcomingClosures } from "@/lib/closures";
+import { upcomingHolidays } from "@/lib/holidays";
+import { formatDateTime, formatTime } from "@/lib/time";
+import Link from "next/link";
 import { HoursForm } from "./hours-form";
 
 export const metadata = { title: "Equipo y horarios" };
@@ -19,6 +24,28 @@ async function EquipoPageContent() {
   await io(); // lo que sigue (DB, reloj) es por request: fuera del static shell
   const { business } = await requireBusiness();
   const tz = business.timezone;
+  const now = new Date();
+  const today = localDateOf(now, tz);
+  const closures = await upcomingClosures(business.id, now);
+  const closedDays = new Set<string>();
+  for (const c of closures) {
+    // Días cerrados enteros (para no ofrecer de nuevo ese feriado)
+    for (let d = localDateOf(c.startsAt, tz); d < localDateOf(c.endsAt, tz); d = addDays(d, 1)) closedDays.add(d);
+  }
+  const holidays = upcomingHolidays(today, 120).filter((h) => !closedDays.has(h.date)).slice(0, 6);
+  /** "lun 08/12" o "24/12 desde 14:00" según sea día entero o parcial */
+  const describe = (c: { startsAt: Date; endsAt: Date }) => {
+    const sameMidnight = (d: Date) => formatTime(d, tz) === "00:00";
+    const fromDay = localDateOf(c.startsAt, tz);
+    const lastDay = sameMidnight(c.endsAt) ? addDays(localDateOf(c.endsAt, tz), -1) : localDateOf(c.endsAt, tz);
+    const fmt = (d: string) => d.split("-").reverse().slice(0, 2).join("/");
+    const days = fromDay === lastDay ? fmt(fromDay) : `${fmt(fromDay)} → ${fmt(lastDay)}`;
+    const hours = [
+      !sameMidnight(c.startsAt) ? `desde las ${formatTime(c.startsAt, tz)}` : "",
+      !sameMidnight(c.endsAt) ? `hasta las ${formatTime(c.endsAt, tz)}` : "",
+    ].filter(Boolean).join(" ");
+    return hours ? `${days} ${hours}` : days;
+  };
   const staff = await db.staff.findMany({
     where: { businessId: business.id },
     orderBy: [{ active: "desc" }, { sortOrder: "asc" }],
@@ -31,6 +58,63 @@ async function EquipoPageContent() {
   return (
     <div className="space-y-4">
       <PageHeader title="Equipo y horarios" subtitle="Quién atiende y cuándo. Para turno partido: 09:00-13:00, 16:00-20:00" />
+      <Card>
+        <h2 className="font-semibold">Feriados y cierres del local</h2>
+        <p className="mb-3 text-sm text-neutral-500">Esos días nadie puede reservar, con ningún barbero.</p>
+        {closures.length > 0 && (
+          <ul className="mb-4 space-y-2 text-sm">
+            {closures.map((c) => (
+              <li key={c.id} className="rounded-lg bg-neutral-50 px-3 py-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span>
+                    <span className="font-medium">🔒 {describe(c)}</span>
+                    {c.reason && <span className="text-neutral-500"> · {c.reason}</span>}
+                  </span>
+                  <form action={removeClosure}>
+                    <input type="hidden" name="id" value={c.id} />
+                    <button className="text-xs text-red-700 underline">Quitar</button>
+                  </form>
+                </div>
+                {c.bookings.length > 0 && (
+                  <div className="mt-2 rounded-md bg-amber-50 p-2 text-xs text-amber-900">
+                    <p className="font-medium">
+                      ⚠️ {c.bookings.length === 1 ? "Ya hay 1 turno" : `Ya hay ${c.bookings.length} turnos`} en este cierre. No se cancelan solos: movelos o cancelalos.
+                    </p>
+                    <ul className="mt-1 space-y-0.5">
+                      {c.bookings.map((b) => (
+                        <li key={b.id}>
+                          {formatDateTime(b.startsAt, tz)} · {b.customer.name} ·{" "}
+                          <Link href={`/panel/turnos/${b.id}/mover`} className="underline">Mover</Link>
+                          {" · "}
+                          <Link href={`/panel?fecha=${localDateOf(b.startsAt, tz)}`} className="underline">Ver en agenda</Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {holidays.length > 0 && (
+          <div className="mb-4">
+            <p className="mb-1.5 text-xs font-medium text-neutral-500">Próximos feriados: tocá para cerrar ese día</p>
+            <div className="flex flex-wrap gap-2">
+              {holidays.map((h) => (
+                <form key={h.date} action={closeHoliday}>
+                  <input type="hidden" name="date" value={h.date} />
+                  <input type="hidden" name="reason" value={h.name} />
+                  <button className="rounded-full border border-neutral-300 px-3 py-1 text-xs hover:border-neutral-500">
+                    {h.date.split("-").reverse().slice(0, 2).join("/")} · {h.name}
+                  </button>
+                </form>
+              ))}
+            </div>
+            <p className="mt-1.5 text-[11px] text-neutral-400">Los feriados trasladables y los puentes cambian cada año: cargalos abajo.</p>
+          </div>
+        )}
+        <ClosureForm today={today} />
+      </Card>
       {staff.map((s) => (
         <Card key={s.id} className={s.active ? "" : "opacity-60"}>
           <div className="mb-3 flex items-center justify-between">

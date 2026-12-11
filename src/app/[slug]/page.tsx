@@ -6,7 +6,7 @@ import { cacheLife, cacheTag, io } from "next/cache";
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { getDayAvailability } from "@/lib/bookings";
-import { addDays, DATE_RE, formatDateTime, formatTime, localDateOf, weekdayOf } from "@/lib/time";
+import { addDays, DATE_RE, formatDateTime, formatTime, localDateOf, localToUtc, weekdayOf } from "@/lib/time";
 import { whatsappLink } from "@/lib/phone";
 import { instagramUrl, logoUrl, mapsUrl } from "@/lib/social";
 import { Card, ars } from "@/components/ui";
@@ -90,6 +90,18 @@ async function PublicBookingPageContent({ params, searchParams }: Props) {
   const relevant = chosenStaff ? [chosenStaff] : staffForService;
   const workDays = new Set(relevant.flatMap((s) => s.workingHours.map((w) => w.weekday)));
   const days = Array.from({ length: Math.min(business.maxDaysAhead, DAYS_SHOWN - 1) + 1 }, (_, i) => addDays(today, i));
+  // Días con el local cerrado entero (feriados, vacaciones)
+  const closures = await db.businessClosure.findMany({
+    where: { businessId: business.id, startsAt: { lt: localToUtc(addDays(lastDay, 1), 0, tz) }, endsAt: { gt: localToUtc(today, 0, tz) } },
+    select: { startsAt: true, endsAt: true },
+  });
+  const closedDays = new Set(
+    days.filter((d) => {
+      const from = localToUtc(d, 0, tz);
+      const to = localToUtc(addDays(d, 1), 0, tz);
+      return closures.some((c) => c.startsAt <= from && c.endsAt >= to);
+    }),
+  );
 
   // Slots del día elegido (unión si es "cualquiera")
   let slots: Date[] = [];
@@ -205,7 +217,8 @@ async function PublicBookingPageContent({ params, searchParams }: Props) {
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-neutral-400">{singleStaff ? "2" : "3"}. Día y hora</h2>
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2">
             {days.map((d) => {
-              const works = workDays.has(weekdayOf(d));
+              const closed = closedDays.has(d);
+              const works = workDays.has(weekdayOf(d)) && !closed;
               const [, m, dd] = d.split("-");
               const label = d === today ? "Hoy" : d === addDays(today, 1) ? "Mañ." : ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"][weekdayOf(d)];
               const cls = `flex w-14 shrink-0 flex-col items-center rounded-xl border py-2 text-sm ${
@@ -217,9 +230,9 @@ async function PublicBookingPageContent({ params, searchParams }: Props) {
                   <span className="font-semibold">{dd}/{m}</span>
                 </Link>
               ) : (
-                <span key={d} className={cls}>
-                  <span className="text-xs">{label}</span>
-                  <span className="font-semibold">{dd}/{m}</span>
+                <span key={d} className={cls} title={closed ? "Cerrado" : undefined}>
+                  <span className="text-xs">{closed ? "Cerr." : label}</span>
+                  <span className={`font-semibold ${closed ? "line-through" : ""}`}>{dd}/{m}</span>
                 </span>
               );
             })}

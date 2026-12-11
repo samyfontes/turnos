@@ -86,24 +86,24 @@ enum Role {
 }
 
 model Business {
-  id               String   @id @default(cuid())
-  slug             String   @unique
+  id               String    @id @default(cuid())
+  slug             String    @unique
   name             String
-  timezone         String   @default("America/Argentina/Mendoza")
+  timezone         String    @default("America/Argentina/Mendoza")
   phone            String?
   address          String?
   /// Página pública: usuario de Instagram (sin @) y una línea de presentación
   instagram        String?
-  description      String?  @db.VarChar(280)
+  description      String?   @db.VarChar(280)
   /// Versión del logo (null = sin logo). Los bytes viven en BusinessLogo para no cargarlos con el negocio.
   logoUpdatedAt    DateTime? @db.Timestamptz(3)
   /// Reglas de reserva pública
-  slotStepMinutes  Int      @default(15)
-  minNoticeMinutes Int      @default(60)
-  maxDaysAhead     Int      @default(30)
-  cancelUntilHours Int      @default(3)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  slotStepMinutes  Int       @default(15)
+  minNoticeMinutes Int       @default(60)
+  maxDaysAhead     Int       @default(30)
+  cancelUntilHours Int       @default(3)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   memberships   Membership[]
   staff         Staff[]
@@ -115,6 +115,7 @@ model Business {
   mpAccount     MercadoPagoAccount?
   logo          BusinessLogo?
   payments      Payment[]
+  closures      BusinessClosure[]
 }
 
 /// Logo chico (256 px, webp/jpeg, ~20 KB) redimensionado en el navegador antes de subir.
@@ -214,6 +215,19 @@ model TimeOff {
   @@index([staffId, startsAt])
 }
 
+/// Cierre de todo el local (feriado, vacaciones, fiestas): bloquea a todos los profesionales.
+model BusinessClosure {
+  id         String   @id @default(cuid())
+  businessId String
+  startsAt   DateTime @db.Timestamptz(3)
+  endsAt     DateTime @db.Timestamptz(3)
+  reason     String?
+  createdAt  DateTime @default(now())
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, startsAt])
+}
+
 // ───────────────────────── Turnos ─────────────────────────
 
 model Customer {
@@ -250,27 +264,27 @@ enum BookingSource {
 /// Anti doble turno: constraint EXCLUDE en la migración (no expresable en Prisma):
 /// mismo staffId + rangos [startsAt, endsAt) solapados + status IN (HOLD, CONFIRMED) ⇒ rechazado.
 model Booking {
-  id                    String        @id @default(cuid())
-  businessId            String
-  staffId               String
-  serviceId             String
-  customerId            String
-  startsAt              DateTime      @db.Timestamptz(3)
-  endsAt                DateTime      @db.Timestamptz(3)
-  status                BookingStatus @default(CONFIRMED)
-  source                BookingSource
+  id                  String        @id @default(cuid())
+  businessId          String
+  staffId             String
+  serviceId           String
+  customerId          String
+  startsAt            DateTime      @db.Timestamptz(3)
+  endsAt              DateTime      @db.Timestamptz(3)
+  status              BookingStatus @default(CONFIRMED)
+  source              BookingSource
   /// Snapshots al momento de reservar
-  priceArs              Int
-  depositArs            Int           @default(0)
-  holdExpiresAt         DateTime?     @db.Timestamptz(3)
-  customerConfirmedAt   DateTime?     @db.Timestamptz(3)
+  priceArs            Int
+  depositArs          Int           @default(0)
+  holdExpiresAt       DateTime?     @db.Timestamptz(3)
+  customerConfirmedAt DateTime?     @db.Timestamptz(3)
   /// El negocio le mandó el recordatorio a mano por WhatsApp (botón en la agenda)
-  whatsappRemindedAt    DateTime?     @db.Timestamptz(3)
-  cancelledAt           DateTime?     @db.Timestamptz(3)
-  cancelledBy           String?
-  notes                 String?
-  createdAt             DateTime      @default(now())
-  updatedAt             DateTime      @updatedAt
+  whatsappRemindedAt  DateTime?     @db.Timestamptz(3)
+  cancelledAt         DateTime?     @db.Timestamptz(3)
+  cancelledBy         String?
+  notes               String?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
 
   business      Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
   staff         Staff          @relation(fields: [staffId], references: [id], onDelete: Restrict)

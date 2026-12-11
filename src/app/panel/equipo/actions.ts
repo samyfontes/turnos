@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { requireOwner } from "@/lib/tenant";
 import { addDays, DATE_RE, localToUtc } from "@/lib/time";
 import { parseRanges } from "@/lib/hours";
+import { ClosureError, createClosure } from "@/lib/closures";
 
 export type HoursState = { error?: string; ok?: boolean } | undefined;
 
@@ -87,5 +88,51 @@ export async function removeTimeOff(formData: FormData) {
   const { business } = await requireOwner();
   const id = String(formData.get("id"));
   await db.timeOff.deleteMany({ where: { id, staff: { businessId: business.id } } });
+  revalidatePath("/panel/equipo");
+}
+
+// ───────────── Cierres del local (feriados, vacaciones) ─────────────
+
+export type ClosureState = { error?: string; ok?: boolean } | undefined;
+
+const closureSchema = z.object({
+  from: z.string().regex(DATE_RE, "Elegí desde qué día"),
+  to: z.string().regex(DATE_RE).optional().or(z.literal("")),
+  fromTime: z.string().regex(/^\d{2}:\d{2}$/).optional().or(z.literal("")),
+  toTime: z.string().regex(/^\d{2}:\d{2}$/).optional().or(z.literal("")),
+  reason: z.string().trim().max(80).optional(),
+});
+
+export async function addClosure(_: ClosureState, formData: FormData): Promise<ClosureState> {
+  const { business } = await requireOwner();
+  const parsed = closureSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const d = parsed.data;
+  const to = d.to || d.from;
+  if (to < d.from) return { error: "El \"hasta\" no puede ser antes del \"desde\"" };
+  try {
+    await createClosure({ businessId: business.id, timezone: business.timezone, from: d.from, to, fromTime: d.fromTime || null, toTime: d.toTime || null, reason: d.reason });
+  } catch (e) {
+    if (e instanceof ClosureError) return { error: e.message };
+    throw e;
+  }
+  revalidatePath("/panel/equipo");
+  return { ok: true };
+}
+
+/** Botón rápido de feriado: cierra el día entero. Idempotente (no duplica si ya está cerrado ese día). */
+export async function closeHoliday(formData: FormData) {
+  const { business } = await requireOwner();
+  const date = String(formData.get("date"));
+  if (!DATE_RE.test(date)) throw new Error("Fecha inválida");
+  const start = localToUtc(date, 0, business.timezone);
+  const exists = await db.businessClosure.count({ where: { businessId: business.id, startsAt: { lte: start }, endsAt: { gte: localToUtc(addDays(date, 1), 0, business.timezone) } } });
+  if (!exists) await createClosure({ businessId: business.id, timezone: business.timezone, from: date, to: date, reason: String(formData.get("reason") || "Feriado") });
+  revalidatePath("/panel/equipo");
+}
+
+export async function removeClosure(formData: FormData) {
+  const { business } = await requireOwner();
+  await db.businessClosure.deleteMany({ where: { id: String(formData.get("id")), businessId: business.id } });
   revalidatePath("/panel/equipo");
 }
