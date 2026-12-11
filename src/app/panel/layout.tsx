@@ -4,14 +4,16 @@ import { Suspense } from "react";
 import { requireBusiness } from "@/lib/tenant";
 import { requestTime } from "@/lib/time";
 import { PanelNav } from "./panel-nav";
+import { billingState } from "@/lib/billing";
 
 /** Parte del header que depende de la sesión: va detrás de Suspense para no bloquear el layout. */
 async function BusinessBar() {
   await io(); // lo que sigue (DB, reloj) es por request: fuera del static shell
   const { business } = await requireBusiness();
   const sub = business.subscription;
-  const trialDays =
-    sub?.status === "TRIAL" ? Math.max(0, Math.ceil((sub.trialEndsAt.getTime() - requestTime()) / 86_400_000)) : null;
+  const now = requestTime();
+  const billing = billingState(sub, new Date(now));
+  const trialDays = sub && billing === "TRIAL" ? Math.ceil((sub.trialEndsAt.getTime() - now) / 86_400_000) : null;
   return (
     <>
       <Link href="/panel" className="truncate font-bold">{business.name}</Link>
@@ -19,6 +21,11 @@ async function BusinessBar() {
         {trialDays !== null && (
           <span className="rounded-full bg-amber-100 px-2 py-1 font-medium text-amber-800">
             Prueba: {trialDays} {trialDays === 1 ? "día" : "días"}
+          </span>
+        )}
+        {(billing === "TRIAL_EXPIRED" || billing === "PAST_DUE") && (
+          <span className="rounded-full bg-red-100 px-2 py-1 font-medium text-red-700">
+            {billing === "TRIAL_EXPIRED" ? "Prueba vencida" : "Pago vencido"}
           </span>
         )}
         <a href={`/${business.slug}`} target="_blank" className="rounded-full border border-neutral-300 px-2 py-1 font-medium">
