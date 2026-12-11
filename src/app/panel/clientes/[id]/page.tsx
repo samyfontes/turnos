@@ -53,6 +53,12 @@ async function ClientePageContent({ params }: PageProps<"/panel/clientes/[id]">)
         action={<Link href="/panel/clientes" className="text-sm text-neutral-500 underline">Clientes</Link>}
       />
 
+      {c.emailOptOutAt && (
+        <p className="rounded-lg bg-neutral-100 px-3 py-2 text-sm text-neutral-600">
+          🔕 Pidió no recibir recordatorios por email (desde el {localDateOf(c.emailOptOutAt, tz).split("-").reverse().join("/")}). Recordale por
+          WhatsApp desde la agenda.
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <LinkButton href={`/panel/turnos/nuevo?${params2}`}>Nuevo turno</LinkButton>
         <a href={whatsappLink(c.phone, `Hola ${c.name}! Te escribo de ${business.name}.`)} target="_blank" className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium">

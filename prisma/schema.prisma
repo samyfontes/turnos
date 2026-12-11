@@ -86,24 +86,28 @@ enum Role {
 }
 
 model Business {
-  id               String    @id @default(cuid())
-  slug             String    @unique
-  name             String
-  timezone         String    @default("America/Argentina/Mendoza")
-  phone            String?
-  address          String?
+  id                 String    @id @default(cuid())
+  slug               String    @unique
+  name               String
+  timezone           String    @default("America/Argentina/Mendoza")
+  phone              String?
+  address            String?
   /// Página pública: usuario de Instagram (sin @) y una línea de presentación
-  instagram        String?
-  description      String?   @db.VarChar(280)
+  instagram          String?
+  description        String?   @db.VarChar(280)
   /// Versión del logo (null = sin logo). Los bytes viven en BusinessLogo para no cargarlos con el negocio.
-  logoUpdatedAt    DateTime? @db.Timestamptz(3)
+  logoUpdatedAt      DateTime? @db.Timestamptz(3)
   /// Reglas de reserva pública
-  slotStepMinutes  Int       @default(15)
-  minNoticeMinutes Int       @default(60)
-  maxDaysAhead     Int       @default(30)
-  cancelUntilHours Int       @default(3)
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  slotStepMinutes    Int       @default(15)
+  minNoticeMinutes   Int       @default(60)
+  maxDaysAhead       Int       @default(30)
+  cancelUntilHours   Int       @default(3)
+  /// Avisos por email que el negocio puede apagar (los de cancelación, cambio de horario y devolución de seña no se apagan)
+  emailReminders     Boolean   @default(true)
+  emailConfirmations Boolean   @default(true)
+  ownerEmailAlerts   Boolean   @default(true)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   memberships   Membership[]
   staff         Staff[]
@@ -232,15 +236,17 @@ model BusinessClosure {
 // ───────────────────────── Turnos ─────────────────────────
 
 model Customer {
-  id         String   @id @default(cuid())
-  businessId String
-  name       String
+  id            String    @id @default(cuid())
+  businessId    String
+  name          String
   /// Normalizado E.164 (+549261…). Clave del cliente dentro del negocio.
-  phone      String
-  email      String?
-  notes      String?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  phone         String
+  email         String?
+  /// El cliente tocó "No quiero recibir recordatorios" (solo frena los recordatorios por email de este negocio)
+  emailOptOutAt DateTime? @db.Timestamptz(3)
+  notes         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
   bookings Booking[]

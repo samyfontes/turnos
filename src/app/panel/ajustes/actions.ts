@@ -45,3 +45,20 @@ export async function saveSettings(_: SettingsState, formData: FormData): Promis
   revalidatePath("/panel", "layout");
   return { ok: true };
 }
+
+const flag = (fd: FormData, k: string) => fd.get(k) === "on";
+
+/** Avisos por email que el negocio puede apagar. */
+export async function saveEmailPrefs(_: SettingsState, formData: FormData): Promise<SettingsState> {
+  const { business } = await requireOwner();
+  await db.business.update({
+    where: { id: business.id },
+    data: {
+      emailReminders: flag(formData, "emailReminders"),
+      emailConfirmations: flag(formData, "emailConfirmations"),
+      ownerEmailAlerts: flag(formData, "ownerEmailAlerts"),
+    },
+  });
+  revalidatePath("/panel/ajustes");
+  return { ok: true };
+}

@@ -19,6 +19,8 @@ export type BookingPayload = {
   depositArs?: number;
   manageUrl?: string;
   panelUrl?: string;
+  /** "No quiero recibir recordatorios" (solo en recordatorios) */
+  unsubscribeUrl?: string;
 };
 
 export type TemplatePayloads = {
@@ -37,7 +39,13 @@ export type RenderedEmail = { subject: string; html: string; text: string };
 export const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-export function layout(title: string, lines: string[], cta?: { label: string; url: string }, secondary?: { label: string; url: string }) {
+export function layout(
+  title: string,
+  lines: string[],
+  cta?: { label: string; url: string },
+  secondary?: { label: string; url: string },
+  unsubscribeUrl?: string,
+) {
   const body = lines.map((l) => `<p style="margin:0 0 12px">${l}</p>`).join("");
   const button = cta
     ? `<p style="margin:24px 0"><a href="${esc(cta.url)}" style="background:#111;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">${esc(cta.label)}</a></p>`
@@ -48,7 +56,9 @@ export function layout(title: string, lines: string[], cta?: { label: string; ur
   return `<!doctype html><html><body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#f6f6f6;padding:24px;color:#111">
 <div style="max-width:480px;margin:auto;background:#fff;border-radius:12px;padding:28px">
 <h1 style="font-size:20px;margin:0 0 16px">${esc(title)}</h1>${body}${button}${second}
-<p style="margin-top:28px;font-size:12px;color:#888">Enviado por ${BRAND_NAME}</p></div></body></html>`;
+<p style="margin-top:28px;font-size:12px;color:#888">Enviado por ${BRAND_NAME}${
+    unsubscribeUrl ? ` · <a href="${esc(unsubscribeUrl)}" style="color:#888">No quiero recibir recordatorios</a>` : ""
+  }</p></div></body></html>`;
 }
 
 const when = (p: BookingPayload) => formatDateTime(new Date(p.startsAt), p.timezone);
@@ -80,8 +90,11 @@ export const emailTemplates: { [K in TemplateName]: (p: TemplatePayloads[K]) => 
       [`Te recordamos tu turno en <strong>${esc(p.businessName)}</strong>:`, ...detail(p), "¿Venís? Confirmalo con un toque. Si no podés, cancelalo y liberamos el horario."],
       p.manageUrl ? { label: "Sí, voy", url: `${p.manageUrl}?accion=confirmar` } : undefined,
       p.manageUrl ? { label: "No puedo ir, cancelar", url: `${p.manageUrl}?accion=cancelar` } : undefined,
+      p.unsubscribeUrl,
     ),
-    text: `Recordatorio: ${p.serviceName} en ${p.businessName}, ${when(p)}.${p.manageUrl ? ` Confirmar o cancelar: ${p.manageUrl}` : ""}`,
+    text: `Recordatorio: ${p.serviceName} en ${p.businessName}, ${when(p)}.${p.manageUrl ? ` Confirmar o cancelar: ${p.manageUrl}` : ""}${
+      p.unsubscribeUrl ? `\n\nNo quiero recibir recordatorios: ${p.unsubscribeUrl}` : ""
+    }`,
   }),
   booking_cancelled: (p) => ({
     subject: `Turno cancelado en ${p.businessName}`,

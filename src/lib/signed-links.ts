@@ -23,12 +23,20 @@ export function verifyBookingToken(token: string): string | null {
   return Buffer.from(body, "base64url").toString();
 }
 
-/** Link privado a una liquidación (sin cuenta). Prefijo distinto: un token de turno no sirve para una liquidación. */
-export function createStatementToken(statementId: string): string {
-  return createBookingToken(`statement:${statementId}`);
+/** Token con alcance (statement, unsub…): el prefijo impide usar un token de un tipo como si fuera de otro. */
+function createScopedToken(scope: string, id: string) {
+  return createBookingToken(`${scope}:${id}`);
 }
 
-export function verifyStatementToken(token: string): string | null {
+function verifyScopedToken(scope: string, token: string): string | null {
   const v = verifyBookingToken(token);
-  return v?.startsWith("statement:") ? v.slice("statement:".length) : null;
+  return v?.startsWith(`${scope}:`) ? v.slice(scope.length + 1) : null;
 }
+
+/** Link privado a una liquidación (sin cuenta). */
+export const createStatementToken = (statementId: string) => createScopedToken("statement", statementId);
+export const verifyStatementToken = (token: string) => verifyScopedToken("statement", token);
+
+/** Link "No quiero recibir recordatorios" de un cliente (por negocio: el cliente es de un negocio). */
+export const createUnsubscribeToken = (customerId: string) => createScopedToken("unsub", customerId);
+export const verifyUnsubscribeToken = (token: string) => verifyScopedToken("unsub", token);

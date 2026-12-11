@@ -4,7 +4,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { computeSlots } from "./availability";
 import { addDays, localDateOf, localToUtc, weekdayOf } from "./time";
 import { normalizeArPhone } from "./phone";
-import { createBookingToken } from "./signed-links";
+import { createBookingToken, createUnsubscribeToken } from "./signed-links";
 import { cancelPendingForBooking, enqueue, reminderTime } from "./notifications/outbox";
 import type { BookingPayload } from "./notifications/templates";
 
@@ -233,6 +233,7 @@ function payloadOf(b: FullBooking): BookingPayload {
     ...(b.depositArs > 0 && b.status !== "HOLD" ? { depositArs: b.depositArs } : {}),
     manageUrl: manageUrl(b.id),
     panelUrl: `${appUrl()}/panel`,
+    unsubscribeUrl: `${appUrl()}/baja/${createUnsubscribeToken(b.customerId)}`,
   };
 }
 
