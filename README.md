@@ -42,4 +42,4 @@ npm run typecheck && npm run lint && npm run build
 1. Crear DB en Neon → `DATABASE_URL`. `npx prisma migrate deploy`.
 2. Importar el repo en Vercel, cargar las variables de `.env.example` (`APP_URL`/`BETTER_AUTH_URL` = dominio real).
 3. Resend: verificar el dominio y cargar `RESEND_API_KEY`.
-4. Cron: Vercel Pro usa `vercel.json`; en Hobby, activar `.github/workflows/cron.yml` (secrets `APP_URL`, `CRON_SECRET`).
+4. Cron: `vercel.json` define una Vercel Schedule cada 15 min (sirve en Hobby) que hace GET a `/api/cron/dispatch` con `CRON_SECRET`. Fuera de Vercel: cualquier cron con `curl -H "Authorization: Bearer $CRON_SECRET" $APP_URL/api/cron/dispatch`.

@@ -1,0 +1,8 @@
+# Nunca subir secretos ni artefactos locales
+.env
+.env.*
+!.env.example
+node_modules
+.next
+coverage
+*.log

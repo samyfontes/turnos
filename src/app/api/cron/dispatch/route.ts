@@ -2,7 +2,7 @@ import { releaseExpiredHolds } from "@/lib/bookings";
 import { dispatchDue } from "@/lib/notifications/dispatcher";
 import { processRefunds, reconcileHeldDeposits } from "@/lib/mercadopago/deposits";
 
-/** Vercel Cron (o cualquier scheduler) cada 5 min. Protegido con CRON_SECRET. */
+/** Disparado cada 15 min por Vercel Schedules (o cualquier cron que haga GET con el header). Protegido con CRON_SECRET. */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
