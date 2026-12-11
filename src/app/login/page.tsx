@@ -4,6 +4,7 @@ import { PageSkeleton } from "@/components/ui";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { LoginForm } from "./login-form";
+import { BRAND_NAME } from "@/lib/brand";
 
 export const metadata = { title: "Entrar" };
 
@@ -13,7 +14,7 @@ async function LoginPageContent() {
   const google = Boolean(process.env.GOOGLE_CLIENT_ID);
   return (
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center px-5 py-12">
-      <p className="text-sm font-bold tracking-tight">TurnOS</p>
+      <p className="text-sm font-bold tracking-tight">{BRAND_NAME}</p>
       <h1 className="mt-2 text-2xl font-bold">Entrá a tu agenda</h1>
       <p className="mt-1 text-sm text-neutral-500">Te mandamos un link al email. Sin contraseñas.</p>
       <div className="mt-6">

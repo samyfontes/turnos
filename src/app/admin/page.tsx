@@ -6,6 +6,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { whatsappLink } from "@/lib/phone";
 import { requestTime } from "@/lib/time";
 import { extendTrialAction, markPaidAction, setPriceAction } from "./actions";
+import { BRAND_NAME } from "@/lib/brand";
 
 export const metadata = { title: "Admin", robots: { index: false } };
 
@@ -126,7 +127,7 @@ async function AdminContent() {
                     </form>
                     {r.phone && (
                       <a
-                        href={whatsappLink(r.phone, `Hola! Soy de TurnOS. ¿Cómo te viene funcionando la agenda en ${r.name}?`)}
+                        href={whatsappLink(r.phone, `Hola! Soy de ${BRAND_NAME}. ¿Cómo te viene funcionando la agenda en ${r.name}?`)}
                         target="_blank"
                         rel="noreferrer"
                         className="rounded-xl border border-neutral-300 px-3 py-2 font-medium"
@@ -149,7 +150,7 @@ async function AdminContent() {
 export default function AdminPage() {
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
-      <h1 className="mb-4 text-2xl font-bold">TurnOS · Admin</h1>
+      <h1 className="mb-4 text-2xl font-bold">{BRAND_NAME} · Admin</h1>
       <Suspense fallback={<PageSkeleton />}>
         <AdminContent />
       </Suspense>

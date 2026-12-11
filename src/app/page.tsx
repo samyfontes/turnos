@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { LinkButton } from "@/components/ui";
+import { BRAND_NAME } from "@/lib/brand";
 
 const features = [
   { t: "Tus clientes reservan solos", d: "Un link para tu Instagram y tu WhatsApp. Eligen servicio, barbero y horario, a cualquier hora." },
@@ -12,7 +13,7 @@ export default function Home() {
   return (
     <main className="flex-1">
       <header className="mx-auto flex max-w-4xl items-center justify-between px-5 py-4">
-        <span className="font-bold">TurnOS</span>
+        <span className="font-bold">{BRAND_NAME}</span>
         <Link href="/login" className="text-sm font-medium underline">Entrar</Link>
       </header>
 
@@ -51,7 +52,7 @@ export default function Home() {
       </section>
 
       <footer className="border-t border-neutral-200 py-6 text-center text-xs text-neutral-400">
-        TurnOS · Hecho en Mendoza
+        {BRAND_NAME} · Hecho en Mendoza
       </footer>
     </main>
   );

@@ -1,6 +1,7 @@
 import { Resend } from "resend";
 import { emailTemplates, type RenderedEmail } from "../templates";
 import type { ChannelAdapter } from "./types";
+import { BRAND_NAME } from "../../brand";
 
 let client: Resend | null = null;
 const resend = () => (client ??= new Resend(process.env.RESEND_API_KEY));
@@ -12,7 +13,7 @@ export async function sendEmailNow({ to, subject, html, text }: { to: string } &
     return { providerMessageId: "dev" };
   }
   const { data, error } = await resend().emails.send({
-    from: process.env.EMAIL_FROM ?? "TurnOS <turnos@turn-os.com>",
+    from: process.env.EMAIL_FROM ?? `${BRAND_NAME} <onboarding@resend.dev>`,
     to,
     subject,
     html,

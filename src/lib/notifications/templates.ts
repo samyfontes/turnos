@@ -1,4 +1,5 @@
 import { formatDateTime } from "../time";
+import { BRAND_NAME } from "../brand";
 
 /**
  * Plantillas por nombre. El mismo nombre se usará como plantilla de WhatsApp en V2
@@ -46,7 +47,7 @@ function layout(title: string, lines: string[], cta?: { label: string; url: stri
   return `<!doctype html><html><body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#f6f6f6;padding:24px;color:#111">
 <div style="max-width:480px;margin:auto;background:#fff;border-radius:12px;padding:28px">
 <h1 style="font-size:20px;margin:0 0 16px">${esc(title)}</h1>${body}${button}${second}
-<p style="margin-top:28px;font-size:12px;color:#888">Enviado por TurnOS</p></div></body></html>`;
+<p style="margin-top:28px;font-size:12px;color:#888">Enviado por ${BRAND_NAME}</p></div></body></html>`;
 }
 
 const when = (p: BookingPayload) => formatDateTime(new Date(p.startsAt), p.timezone);
@@ -113,9 +114,9 @@ export const emailTemplates: { [K in TemplateName]: (p: TemplatePayloads[K]) => 
 
 export function magicLinkEmail({ url }: { url: string }): RenderedEmail {
   return {
-    subject: "Tu link para entrar a TurnOS",
-    html: layout("Entrá a TurnOS", ["Tocá el botón para entrar. El link vence en 15 minutos."], { label: "Entrar", url }),
-    text: `Entrá a TurnOS: ${url} (vence en 15 minutos)`,
+    subject: `Tu link para entrar a ${BRAND_NAME}`,
+    html: layout(`Entrá a ${BRAND_NAME}`, ["Tocá el botón para entrar. El link vence en 15 minutos."], { label: "Entrar", url }),
+    text: `Entrá a ${BRAND_NAME}: ${url} (vence en 15 minutos)`,
   };
 }
 
