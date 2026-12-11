@@ -32,6 +32,10 @@ export function BookingForm(props: { slug: string; serviceId: string; staffId: s
           Te guardamos el horario 15 minutos mientras pagás.
         </p>
       )}
+      <p className="text-xs text-neutral-500">
+        Al reservar aceptás los <Link href="/terminos" className="underline" target="_blank">términos</Link> y que el negocio use tus datos para
+        gestionar tu turno (<Link href="/privacidad" className="underline" target="_blank">privacidad</Link>).
+      </p>
       <SubmitButton className="w-full" pendingText={props.depositArs > 0 ? "Yendo a Mercado Pago…" : "Reservando…"}>
         {props.depositArs > 0 ? `Reservar y pagar seña (${ars(props.depositArs)})` : "Confirmar turno"}
       </SubmitButton>

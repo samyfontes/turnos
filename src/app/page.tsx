@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LinkButton } from "@/components/ui";
 import { BRAND_NAME } from "@/lib/brand";
+import { LegalLinks } from "@/components/legal";
 
 const features = [
   { t: "Tus clientes reservan solos", d: "Un link para tu Instagram y tu WhatsApp. Eligen servicio, barbero y horario, a cualquier hora." },
@@ -52,7 +53,7 @@ export default function Home() {
       </section>
 
       <footer className="border-t border-neutral-200 py-6 text-center text-xs text-neutral-400">
-        {BRAND_NAME} · Hecho en Mendoza
+        {BRAND_NAME} · Hecho en Mendoza · <LegalLinks />
       </footer>
     </main>
   );

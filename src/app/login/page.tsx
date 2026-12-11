@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { LoginForm } from "./login-form";
 import { BRAND_NAME } from "@/lib/brand";
+import { LegalLinks } from "@/components/legal";
 
 export const metadata = { title: "Entrar" };
 
@@ -20,6 +21,9 @@ async function LoginPageContent() {
       <div className="mt-6">
         <LoginForm google={google} />
       </div>
+      <p className="mt-6 text-xs text-neutral-400">
+        Al entrar aceptás los términos y la política de privacidad: <LegalLinks />.
+      </p>
     </main>
   );
 }

@@ -12,6 +12,7 @@ import { instagramUrl, logoUrl, mapsUrl } from "@/lib/social";
 import { Card, ars } from "@/components/ui";
 import { BookingForm } from "./booking-form";
 import { BRAND_NAME } from "@/lib/brand";
+import { LegalLinks } from "@/components/legal";
 
 type Props = PageProps<"/[slug]">;
 
@@ -275,7 +276,7 @@ async function PublicBookingPageContent({ params, searchParams }: Props) {
       )}
 
       <footer className="mt-10 text-center text-xs text-neutral-400">
-        Turnos con <Link href="/" className="underline">{BRAND_NAME}</Link>
+        Turnos con <Link href="/" className="underline">{BRAND_NAME}</Link> · <LegalLinks />
       </footer>
     </main>
   );
