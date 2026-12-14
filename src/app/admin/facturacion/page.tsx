@@ -81,14 +81,14 @@ async function FacturacionContent({ searchParams }: PageProps<"/admin/facturacio
         <Card className="p-3"><p className="text-xs text-neutral-500">A cobrar</p><p className="text-2xl font-bold tabular-nums">{ars(totals.toCharge)}</p></Card>
         <Card className="p-3"><p className="text-xs text-neutral-500">Cobrado</p><p className="text-2xl font-bold tabular-nums text-emerald-700">{ars(totals.paid)}</p></Card>
         <Card className="p-3"><p className="text-xs text-neutral-500">Enviado sin pagar</p><p className="text-2xl font-bold tabular-nums text-amber-700">{ars(totals.pending)}</p></Card>
-        <Card className="p-3"><p className="text-xs text-neutral-500">Turnos online · emails</p><p className="text-2xl font-bold tabular-nums">{totals.online} · {totals.emails}</p></Card>
+        <Card className="p-3"><p className="text-xs text-neutral-500">Turnos online</p><p className="text-2xl font-bold tabular-nums">{totals.online}</p><p className="text-xs text-neutral-400">{totals.emails} emails</p></Card>
       </div>
 
       {period < current && (
-        <form action={generateAllAction} className="flex items-center justify-end gap-2">
+        <form action={generateAllAction} className="flex items-center justify-between gap-3">
           <input type="hidden" name="period" value={period} />
           <span className="text-xs text-neutral-500">Crea o recalcula los borradores (no toca las enviadas ni pagadas)</span>
-          <button className="rounded-lg bg-neutral-900 px-3 py-2 text-sm font-medium text-white">Generar todas</button>
+          <button className="shrink-0 whitespace-nowrap rounded-lg bg-neutral-900 px-3 py-2 text-sm font-medium text-white">Generar todas</button>
         </form>
       )}
 
@@ -105,20 +105,20 @@ async function FacturacionContent({ searchParams }: PageProps<"/admin/facturacio
           return (
             <li key={business.id}>
               <Card className="space-y-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <a href={`/${business.slug}`} target="_blank" className="font-semibold hover:underline">{business.name}</a>
-                    <p className="text-xs text-neutral-500">
+                    <p className="break-words text-xs text-neutral-500">
                       Plan {planLabel[sub.plan]}
                       {sub.plan === "FIXED" ? ` · ${ars(sub.priceArs)}/mes` : ` · ${ars(sub.perBookingArs)}/turno`}
                       {sub.discountPct > 0 && ` · ${sub.discountPct}% off`}
                       {owner && ` · ${owner}`}
                     </p>
                   </div>
-                  <div className="text-right">
+                  <div className="shrink-0 text-right">
                     <p className="text-xl font-bold tabular-nums">{ars(total)}</p>
                     {st ? (
-                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${statusLabel[st.status].cls}`}>
+                      <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${statusLabel[st.status].cls}`}>
                         {statementNumber(st.number)} · {statusLabel[st.status].text}
                       </span>
                     ) : (

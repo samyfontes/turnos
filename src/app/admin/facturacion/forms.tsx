@@ -31,9 +31,9 @@ export function PlanForm({ v }: { v: PlanValues }) {
       <input type="hidden" name="businessId" value={v.businessId} />
       <div className="flex gap-2 text-sm">
         {(["FIXED", "PER_BOOKING"] as const).map((p) => (
-          <label key={p} className={`flex-1 cursor-pointer rounded-lg border px-3 py-2 ${plan === p ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300"}`}>
+          <label key={p} className={`flex-1 cursor-pointer whitespace-nowrap rounded-lg border px-3 py-2 text-center ${plan === p ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300"}`}>
             <input type="radio" name="plan" value={p} checked={plan === p} onChange={() => setPlan(p)} className="sr-only" />
-            {p === "FIXED" ? "Fijo mensual" : "Por turno online"}
+            {p === "FIXED" ? "Fijo mensual" : "Por turno"}
           </label>
         ))}
       </div>

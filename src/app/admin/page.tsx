@@ -59,22 +59,24 @@ async function AdminContent() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <p className="text-neutral-500">{admin.email}</p>
-        <div className="flex gap-2">
-          <Link href="/admin/facturacion" className="rounded-full bg-neutral-900 px-3 py-1.5 font-medium text-white">
+      <div className="space-y-3 text-sm">
+        <div className="flex items-center justify-between gap-2">
+          <p className="min-w-0 truncate text-neutral-500">{admin.email}</p>
+          <LogoutButton />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/admin/facturacion" className="whitespace-nowrap rounded-full bg-neutral-900 px-4 py-2 font-medium text-white">
             Facturación
           </Link>
           {ownBusiness ? (
-            <Link href="/panel" className="rounded-full border border-neutral-300 px-3 py-1.5 font-medium">
-              Ir a mi panel ({ownBusiness.business.name})
+            <Link href="/panel" className="min-w-0 max-w-full truncate rounded-full border border-neutral-300 px-4 py-2 font-medium">
+              Mi panel · {ownBusiness.business.name}
             </Link>
           ) : (
-            <Link href="/onboarding" className="rounded-full border border-neutral-300 px-3 py-1.5 font-medium">
+            <Link href="/onboarding" className="whitespace-nowrap rounded-full border border-neutral-300 px-4 py-2 font-medium">
               Crear barbería de prueba
             </Link>
           )}
-          <LogoutButton />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
