@@ -25,6 +25,7 @@ const DAY = 86_400_000;
 export type Health = "SETUP" | "NEW" | "COLD" | "ACTIVE";
 export { billingState, type BillingState } from "./billing";
 import { billingState } from "./billing";
+import { DEMO_SLUGS } from "./demo";
 
 export async function getAdminOverview(now = new Date()) {
   const d7 = new Date(now.getTime() - 7 * DAY);
@@ -32,6 +33,7 @@ export async function getAdminOverview(now = new Date()) {
 
   const [businesses, recent, lastBooking, workingStaff] = await Promise.all([
     db.business.findMany({
+      where: { slug: { notIn: DEMO_SLUGS } }, // la demo no es un cliente
       orderBy: { createdAt: "desc" },
       include: {
         subscription: true,
@@ -42,7 +44,7 @@ export async function getAdminOverview(now = new Date()) {
     }),
     // Turnos creados en los últimos 30 días (actividad) — liviano: solo lo necesario para contar
     db.booking.findMany({
-      where: { createdAt: { gte: d30 } },
+      where: { createdAt: { gte: d30 }, business: { slug: { notIn: DEMO_SLUGS } } },
       select: { businessId: true, createdAt: true, source: true, status: true, customerConfirmedAt: true, whatsappRemindedAt: true, cancelledBy: true, depositArs: true },
     }),
     db.booking.groupBy({ by: ["businessId"], _max: { createdAt: true } }),
