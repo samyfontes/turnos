@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { Alert, LinkButton, PageSkeleton } from "@/components/ui";
 import { LoginForm } from "@/app/login/login-form";
 import { LogoutButton } from "@/app/panel/ajustes/logout-button";
-import { getSession } from "@/lib/auth";
+import { getSession, socialEnabled } from "@/lib/auth";
 import { BRAND_NAME } from "@/lib/brand";
 import { db } from "@/lib/db";
 import { verifyInviteToken } from "@/lib/signed-links";
@@ -52,8 +52,8 @@ async function InvitacionContent({ params }: PageProps<"/invitacion/[token]">) {
   } else {
     body = (
       <div className="mt-6 text-left">
-        <p className="mb-3 text-sm text-neutral-600">Te mandamos un link a tu email para entrar. No hace falta contraseña.</p>
-        <LoginForm google={Boolean(process.env.GOOGLE_CLIENT_ID)} defaultEmail={invite.email} />
+        <p className="mb-3 text-sm text-neutral-600">Para entrar, te mandamos un código de 6 dígitos a tu email.</p>
+        <LoginForm social={socialEnabled} defaultEmail={invite.email} initialMode="code" />
       </div>
     );
   }

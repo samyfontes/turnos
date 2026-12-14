@@ -29,7 +29,7 @@ describe("acceso de los barberos", () => {
 
   it("invitar → entra con ese email → queda como barbero vinculado a su ficha", async () => {
     await inviteStaff({ businessId: s.business.id, staffId: s.juan.id, email: " Juan@Test.local ", now: NOW });
-    const juanUser = await db.user.create({ data: { id: "juan", name: "Juan", email: "juan@test.local" } });
+    const juanUser = await db.user.create({ data: { id: "juan", name: "Juan", email: "juan@test.local", emailVerified: true } });
     expect(await acceptPendingInvite(juanUser, NOW)).toBe(true);
     const m = await db.membership.findFirstOrThrow({ where: { userId: juanUser.id } });
     expect(m).toMatchObject({ businessId: s.business.id, role: "STAFF" });
@@ -42,11 +42,20 @@ describe("acceso de los barberos", () => {
 
   it("solo el email invitado, y antes de que venza", async () => {
     await inviteStaff({ businessId: s.business.id, staffId: s.juan.id, email: "juan@test.local", now: NOW });
-    const intruso = await db.user.create({ data: { id: "x", name: "X", email: "intruso@test.local" } });
+    const intruso = await db.user.create({ data: { id: "x", name: "X", email: "intruso@test.local", emailVerified: true } });
     expect(await acceptPendingInvite(intruso, NOW)).toBe(false);
-    const juan = await db.user.create({ data: { id: "juan", name: "Juan", email: "juan@test.local" } });
+    const juan = await db.user.create({ data: { id: "juan", name: "Juan", email: "juan@test.local", emailVerified: true } });
     expect(await acceptPendingInvite(juan, new Date(NOW.getTime() + 8 * 86_400_000))).toBe(false); // venció (7 días)
     expect(await db.membership.count({ where: { userId: { in: [intruso.id, juan.id] } } })).toBe(0);
+  });
+
+  it("con contraseña y el email sin verificar no se suma (alguien podría usar el email del invitado)", async () => {
+    await inviteStaff({ businessId: s.business.id, staffId: s.juan.id, email: "juan@test.local", now: NOW });
+    const impostor = await db.user.create({ data: { id: "imp", name: "", email: "juan@test.local", emailVerified: false } });
+    expect(await acceptPendingInvite(impostor, NOW)).toBe(false);
+    expect(await db.membership.count({ where: { userId: impostor.id } })).toBe(0);
+    // Cuando confirma el email con el código, ahí sí
+    expect(await acceptPendingInvite({ ...impostor, emailVerified: true }, NOW)).toBe(true);
   });
 
   it("no invita un email que ya usa la app en otro negocio, ni el mismo email para dos barberos", async () => {
@@ -63,7 +72,7 @@ describe("acceso de los barberos", () => {
 
   it("quitar acceso: deja de ser del equipo, la ficha y los turnos quedan; al dueño no se le puede quitar", async () => {
     await inviteStaff({ businessId: s.business.id, staffId: s.juan.id, email: "juan@test.local", now: NOW });
-    const juan = await db.user.create({ data: { id: "juan", name: "Juan", email: "juan@test.local" } });
+    const juan = await db.user.create({ data: { id: "juan", name: "Juan", email: "juan@test.local", emailVerified: true } });
     await acceptPendingInvite(juan, NOW);
     await revokeStaffAccess(s.business.id, s.juan.id);
     expect(await db.membership.count({ where: { userId: juan.id } })).toBe(0);

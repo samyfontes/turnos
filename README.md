@@ -4,7 +4,7 @@ Turnos online para barberías: los clientes reservan solos desde un link, les ll
 recordatorio, y el barbero maneja la agenda desde el celular. Plan y decisiones en [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Stack
-Next.js 16 (App Router, Cache Components) · TypeScript · Tailwind 4 · Postgres + Prisma 7 · better-auth (magic link / Google) · Resend · Vitest.
+Next.js 16 (App Router, Cache Components) · TypeScript · Tailwind 4 · Postgres + Prisma 7 · better-auth (mail + contraseña, códigos por mail, Google / Facebook) · Resend · Vitest.
 
 ## Arrancar en local
 ```bash
@@ -15,7 +15,7 @@ npm run db:migrate          # aplica migraciones (incluye el constraint anti dob
 npm run db:seed             # barbería demo → http://localhost:3100/demo
 npm run dev                 # http://localhost:3100
 ```
-- **Login:** entrá con `demo@turnos.local`. Sin `RESEND_API_KEY` los emails (incluido el magic link) se imprimen en la consola de `npm run dev`.
+- **Login:** entrá con `demo@turnos.local` usando «Entrar con un código por mail» (o creale una contraseña con «Olvidé mi contraseña»). Sin `RESEND_API_KEY` los emails (incluidos los códigos) se imprimen en la consola de `npm run dev`. Detalle en `docs/LOGIN.md`.
 - **Notificaciones:** se encolan en la tabla `Notification` y salen cuando corre el despachador:
   `curl -H "Authorization: Bearer $CRON_SECRET" localhost:3100/api/cron/dispatch`
 

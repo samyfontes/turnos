@@ -43,7 +43,7 @@ App nativa, i18n (solo español AR), inventario, marketing, marketplace.
 | App | **Next.js (App Router) + TypeScript**, un solo repo | Un deploy, un lenguaje |
 | UI | Tailwind + shadcn/ui, mobile-first, PWA | El barbero usa el celular |
 | DB | **Postgres** + Prisma | Exclusion constraints para anti-doble-turno |
-| Auth | Auth.js (email magic link + Google) | Sin contraseñas que resetear |
+| Auth | better-auth: mail + contraseña, código por mail, Google / Facebook | En iOS la app instalada no comparte sesión con Safari: el login no puede depender de un link del mail (2026-12-14) |
 | Email | Resend (o Brevo, ya hay cuenta) | Templates en React Email |
 | Pagos | Mercado Pago: Checkout Pro + OAuth (señas), Preapproval (suscripción) | Es lo que usa todo el mundo en AR |
 | Jobs | Cron cada 5 min → dispatcher de outbox | Sin infraestructura de colas |
@@ -114,7 +114,7 @@ Total V1 ≈ 80 h ⇒ **~2,5–3 meses** a este ritmo. Los pioneros entran en M1
 **Métrica de éxito a 90 días:** 3 barberías pagando, ≥10 reservas/semana por el link cada una, ≥1 renovó 2 meses seguidos.
 
 ## 6b. Progreso
-- [x] **M1 base** — agenda, página pública, turno manual, servicios, equipo/horarios/francos, ajustes, onboarding con trial, login por magic link. Anti doble turno en DB.
+- [x] **M1 base** — agenda, página pública, turno manual, servicios, equipo/horarios/francos, ajustes, onboarding con trial, login por magic link (reemplazado el 2026-12-14 por mail + contraseña y códigos, ver `docs/LOGIN.md`). Anti doble turno en DB.
 - [x] **M2 (mayormente)** — outbox + dispatcher con reintentos, confirmación, recordatorio 24 h/2 h, página para confirmar/cancelar con link firmado, marcar "vino / no vino".
 - [ ] Deploy (Vercel + Neon + Resend + dominio) — **siguiente**
 - [x] **M3 señas Mercado Pago** — OAuth por negocio (tokens cifrados), Checkout Pro, HOLD 15 min, webhook + vuelta + cron conciliador, devolución automática, recuperar turno si pagó tarde. Probado de punta a punta en sandbox (2026-12-11). Config: `docs/MERCADOPAGO.md`.

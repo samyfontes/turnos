@@ -65,8 +65,12 @@ export const LIMITS = {
   managePerIp: { window: 600, max: 20 },
   /** Crear negocio */
   onboardingPerUser: { window: 86_400, max: 5 },
-  /** Login: pedir link mágico (por IP y por email) */
   invitesPerBusiness: { window: 86_400, max: 20 },
-  magicLinkPerIp: { window: 600, max: 5 },
-  magicLinkPerEmail: { window: 3600, max: 5 },
+  /** Login: pedir código por mail (por IP y por email) */
+  emailCodePerIp: { window: 600, max: 5 },
+  emailCodePerEmail: { window: 3600, max: 5 },
+  /** Login con contraseña (por IP): frena probar contraseñas a lo bruto */
+  passwordLoginPerIp: { window: 600, max: 10 },
+  /** Crear cuenta (por IP) */
+  signUpPerIp: { window: 3600, max: 5 },
 } satisfies Record<string, Rule>;

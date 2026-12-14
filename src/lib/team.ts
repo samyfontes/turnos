@@ -62,9 +62,11 @@ export async function cancelInvite(businessId: string, staffId: string) {
 
 /**
  * Al entrar sin negocio: si tiene una invitación vigente para su email, se suma al equipo.
- * El login por link al email ya probó que el email es suyo. Devuelve true si se sumó.
+ * Solo con el email verificado (código por mail, o Google): si no, cualquiera podría crear una cuenta con
+ * contraseña usando el email del invitado y colarse en el equipo. Devuelve true si se sumó.
  */
-export async function acceptPendingInvite(user: { id: string; email: string }, now = new Date()) {
+export async function acceptPendingInvite(user: { id: string; email: string; emailVerified: boolean }, now = new Date()) {
+  if (!user.emailVerified) return false;
   const invite = await db.staffInvite.findFirst({
     where: { email: user.email.toLowerCase(), acceptedAt: null, expiresAt: { gt: now }, staff: { userId: null } },
     orderBy: { createdAt: "desc" },

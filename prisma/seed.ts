@@ -1,6 +1,6 @@
 /**
  * Datos de demo para desarrollo local: `npm run db:seed`
- * Login: entrá con demo@turnos.local (el magic link sale en la consola de `npm run dev`).
+ * Login: entrá con demo@turnos.local (con «Entrar con un código por mail»: el código sale en la consola de `npm run dev`).
  */
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";

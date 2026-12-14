@@ -156,11 +156,18 @@ export function staffInviteEmail({ businessName, staffName, url }: { businessNam
   };
 }
 
-export function magicLinkEmail({ url }: { url: string }): RenderedEmail {
+export function loginCodeEmail({ code, purpose }: { code: string; purpose: "login" | "password" | "verify" }): RenderedEmail {
+  const what =
+    purpose === "password" ? "crear tu nueva contraseña" : purpose === "verify" ? "confirmar tu email" : `entrar a ${BRAND_NAME}`;
+  const big = `<span style="display:inline-block;font-size:32px;font-weight:700;letter-spacing:8px;padding:12px 16px;background:#f2f2f2;border-radius:8px">${esc(code)}</span>`;
   return {
-    subject: `Tu link para entrar a ${BRAND_NAME}`,
-    html: layout(`Entrá a ${BRAND_NAME}`, ["Tocá el botón para entrar. El link vence en 15 minutos."], { label: "Entrar", url }),
-    text: `Entrá a ${BRAND_NAME}: ${url} (vence en 15 minutos)`,
+    subject: `${code} es tu código de ${BRAND_NAME}`,
+    html: layout(`Tu código para ${what}`, [
+      "Escribilo en la app:",
+      big,
+      "Vence en 10 minutos. Si no lo pediste vos, ignorá este mail.",
+    ]),
+    text: `Tu código para ${what}: ${code} (vence en 10 minutos). Si no lo pediste vos, ignorá este mail.`,
   };
 }
 
