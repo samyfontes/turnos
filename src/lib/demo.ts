@@ -24,7 +24,7 @@ type DemoSpec = {
   ownerEmail: string;
   ownerName: string;
   staff: string[];
-  services: { name: string; durationMinutes: number; priceArs: number; description?: string }[];
+  services: { name: string; durationMinutes: number; priceArs: number; description?: string; /** solo en el sitio de demo, con Mercado Pago de prueba */ depositArs?: number }[];
   /** weekday (0 = domingo) → rangos de atención */
   hours: Record<number, Range[]>;
   firstNames: string[];
@@ -45,10 +45,10 @@ export const DEMO_BUSINESSES: DemoSpec[] = [
     staff: ["Nico", "Fede", "Leo"],
     services: [
       { name: "Corte", durationMinutes: 30, priceArs: 12000 },
-      { name: "Corte + barba", durationMinutes: 45, priceArs: 16000 },
+      { name: "Corte + barba", durationMinutes: 45, priceArs: 16000, depositArs: 4000 },
       { name: "Barba", durationMinutes: 20, priceArs: 7000, description: "Perfilado y toalla caliente" },
       { name: "Corte niño", durationMinutes: 30, priceArs: 9000, description: "Hasta 12 años" },
-      { name: "Color / mechas", durationMinutes: 60, priceArs: 25000 },
+      { name: "Color / mechas", durationMinutes: 60, priceArs: 25000, depositArs: 8000 },
     ],
     hours: Object.fromEntries(
       [1, 2, 3, 4, 5].map((d) => [d, [[h(9), h(13)], [h(16), h(20)]] as Range[]]).concat([[6, [[h(9), h(14)]]]]),
@@ -67,10 +67,10 @@ export const DEMO_BUSINESSES: DemoSpec[] = [
     staff: ["Caro", "Meli", "Sofi"],
     services: [
       { name: "Manicura semipermanente", durationMinutes: 60, priceArs: 15000 },
-      { name: "Uñas esculpidas", durationMinutes: 90, priceArs: 24000 },
-      { name: "Lifting de pestañas", durationMinutes: 60, priceArs: 20000 },
+      { name: "Uñas esculpidas", durationMinutes: 90, priceArs: 24000, depositArs: 6000 },
+      { name: "Lifting de pestañas", durationMinutes: 60, priceArs: 20000, depositArs: 5000 },
       { name: "Perfilado de cejas", durationMinutes: 30, priceArs: 8000 },
-      { name: "Limpieza facial profunda", durationMinutes: 60, priceArs: 26000, description: "Con extracción y máscara" },
+      { name: "Limpieza facial profunda", durationMinutes: 60, priceArs: 26000, description: "Con extracción y máscara", depositArs: 7000 },
       { name: "Pedicura", durationMinutes: 45, priceArs: 14000 },
     ],
     hours: Object.fromEntries(
@@ -83,6 +83,13 @@ export const DEMO_BUSINESSES: DemoSpec[] = [
 ];
 
 export const DEMO_SLUGS = DEMO_BUSINESSES.map((b) => b.slug);
+export const DEMO_OWNER_EMAILS = DEMO_BUSINESSES.map((b) => b.ownerEmail);
+
+/**
+ * Sitio de demo (DEMO_MODE=1): un deploy aparte, con su propia base, solo para mostrar la app.
+ * Ahí los servicios piden seña con Mercado Pago de prueba y cada noche se borra todo lo que se creó durante las demos.
+ */
+export const isDemoSite = () => process.env.DEMO_MODE === "1";
 
 /** Aleatorio reproducible por negocio y por día: la demo de hoy es estable, la de mañana cambia. */
 function rng(seedText: string) {
@@ -128,7 +135,8 @@ export async function resetDemo(db: PrismaClient, now = new Date()) {
 
     const services = [];
     for (const [i, s] of spec.services.entries()) {
-      services.push(await db.service.create({ data: { ...s, businessId: business.id, sortOrder: i } }));
+      const { depositArs, ...rest } = s;
+      services.push(await db.service.create({ data: { ...rest, depositArs: isDemoSite() ? (depositArs ?? 0) : 0, businessId: business.id, sortOrder: i } }));
     }
     const hours = Object.entries(spec.hours).flatMap(([weekday, ranges]) =>
       ranges.map(([startMinute, endMinute]) => ({ weekday: Number(weekday), startMinute, endMinute })),
@@ -252,5 +260,10 @@ export async function maybeResetDemo(db: PrismaClient, now = new Date()) {
   if (existing.length === 0) return null;
   const today = localDateOf(now, TZ);
   if (existing.every((b) => localDateOf(b.createdAt, TZ) === today)) return null;
+  if (isDemoSite()) {
+    // En el sitio de demo se borra también lo que se creó probando: negocios armados en vivo y sus usuarios
+    await db.business.deleteMany({ where: { slug: { notIn: DEMO_SLUGS } } });
+    await db.user.deleteMany({ where: { email: { notIn: DEMO_OWNER_EMAILS } } });
+  }
   return resetDemo(db, now);
 }

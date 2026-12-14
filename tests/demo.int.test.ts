@@ -60,4 +60,28 @@ describe("negocios de demo", () => {
     expect(await maybeResetDemo(db, new Date(madrugada.getTime() + 15 * 60_000))).toBeNull(); // ya se hizo hoy
     expect(await db.business.count({ where: { slug: { in: DEMO_SLUGS } } })).toBe(2);
   });
+
+  it("en el sitio de demo: los servicios piden seña y cada noche se borra lo creado probando", async () => {
+    process.env.DEMO_MODE = "1";
+    try {
+      await resetDemo(db, NOW);
+      expect(await db.service.count({ where: { depositArs: { gt: 0 } } })).toBeGreaterThan(0);
+      await db.user.create({ data: { id: "visita", name: "Visita", email: "visita@test.local" } });
+      await db.business.create({ data: { slug: "armada-en-vivo", name: "Armada en vivo", memberships: { create: { userId: "visita" } } } });
+      await maybeResetDemo(db, new Date("2026-12-11T08:00:00Z"));
+      expect(await db.business.count()).toBe(2);
+      expect(await db.user.count({ where: { email: "visita@test.local" } })).toBe(0);
+      expect(await db.user.count()).toBe(2); // los dueños de la demo quedan
+    } finally {
+      delete process.env.DEMO_MODE;
+    }
+  });
+
+  it("fuera del sitio de demo no hay seña ni se borra nada más", async () => {
+    await resetDemo(db, NOW);
+    expect(await db.service.count({ where: { depositArs: { gt: 0 } } })).toBe(0);
+    await db.business.create({ data: { slug: "cliente-real", name: "Cliente real" } });
+    await maybeResetDemo(db, new Date("2026-12-11T08:00:00Z"));
+    expect(await db.business.count({ where: { slug: "cliente-real" } })).toBe(1);
+  });
 });

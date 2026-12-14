@@ -4,6 +4,7 @@ import { processRefunds, reconcileHeldDeposits } from "@/lib/mercadopago/deposit
 import { purgeRateLimits } from "@/lib/rate-limit";
 import { db } from "@/lib/db";
 import { maybeResetDemo } from "@/lib/demo";
+import { connectDemoMercadoPago } from "@/lib/demo-site";
 
 /** Disparado cada 15 min por Vercel Schedules (o cualquier cron que haga GET con el header). Protegido con CRON_SECRET. */
 export async function GET(request: Request) {
@@ -19,5 +20,6 @@ export async function GET(request: Request) {
   const rateLimitsPurged = await purgeRateLimits();
   // De madrugada, una vez por día: la demo vuelve a tener la agenda alrededor de hoy
   const demoBookings = await maybeResetDemo(db).catch((e) => (console.error("demo reset", e), null));
-  return Response.json({ depositsConfirmed, released, refunded, rateLimitsPurged, demoBookings, ...result });
+  const demoMp = await connectDemoMercadoPago().catch((e) => (console.error("demo mp", e), null));
+  return Response.json({ depositsConfirmed, released, refunded, rateLimitsPurged, demoBookings, demoMp, ...result });
 }

@@ -11,6 +11,7 @@ import { MercadoPagoCard } from "./mercadopago-card";
 import { LogoForm } from "./logo-form";
 import { logoUrl } from "@/lib/social";
 import { db } from "@/lib/db";
+import { isDemoSite } from "@/lib/demo";
 
 export const metadata = { title: "Ajustes" };
 
@@ -42,7 +43,7 @@ async function AjustesPageContent({ searchParams }: PageProps<"/panel/ajustes">)
         account={mpAccount}
         servicesWithDeposit={servicesWithDeposit}
         result={typeof sp.mp === "string" ? sp.mp : undefined}
-        canUseTestAccount={process.env.NODE_ENV !== "production" && Boolean(process.env.MP_TEST_ACCESS_TOKEN)}
+        canUseTestAccount={(process.env.NODE_ENV !== "production" || isDemoSite()) && Boolean(process.env.MP_TEST_ACCESS_TOKEN)}
       />
       <SettingsForm business={business} appUrl={process.env.APP_URL ?? ""} />
       {role === "OWNER" && (
