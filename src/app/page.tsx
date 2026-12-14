@@ -4,7 +4,7 @@ import { BRAND_NAME } from "@/lib/brand";
 import { LegalLinks } from "@/components/legal";
 
 const features = [
-  { t: "Tus clientes reservan solos", d: "Un link para tu Instagram y tu WhatsApp. Eligen servicio, barbero y horario, a cualquier hora." },
+  { t: "Tus clientes reservan solos", d: "Un link para tu Instagram y tu WhatsApp. Eligen servicio, profesional y horario, a cualquier hora." },
   { t: "Recordatorio automático", d: "Les llega un aviso antes del turno para confirmar o cancelar. Si cancelan, el horario se libera solo." },
   { t: "Tu agenda en el celular", d: "Ves el día de un vistazo, cargás los turnos que te piden por WhatsApp en segundos." },
   { t: "Sin dobles turnos", d: "Dos clientes no pueden quedarse con el mismo horario, aunque reserven al mismo tiempo." },
@@ -20,7 +20,7 @@ export default function Home() {
 
       <section className="mx-auto max-w-4xl px-5 pb-12 pt-10">
         <p className="mb-3 inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
-          Para barberías de Mendoza
+          Para barberías y estéticas de Mendoza
         </p>
         <h1 className="max-w-2xl text-4xl font-bold leading-tight sm:text-5xl">
           Menos faltas. Menos WhatsApp. Más sillones ocupados.

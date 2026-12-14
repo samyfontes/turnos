@@ -8,7 +8,7 @@ export default function PrivacidadPage() {
   return (
     <LegalPage title="Política de privacidad">
       <p>
-        {BRAND_NAME} es una herramienta para que negocios (por ejemplo, barberías) administren su agenda y sus clientes reserven turnos
+        {BRAND_NAME} es una herramienta para que negocios (por ejemplo, barberías y centros de estética) administren su agenda y sus clientes reserven turnos
         online. Esta política explica qué datos personales tratamos, para qué y qué derechos tenés, conforme a la Ley 25.326 de
         Protección de los Datos Personales de la República Argentina.
       </p>

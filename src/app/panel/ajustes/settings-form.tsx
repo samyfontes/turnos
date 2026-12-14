@@ -21,7 +21,7 @@ export function SettingsForm({ business: b, appUrl }: { business: B; appUrl: str
         <Field label="Link de turnos" name="slug" required defaultValue={b.slug} hint={`${appUrl.replace(/^https?:\/\//, "")}/${b.slug}`} />
         <Field label="WhatsApp" name="phone" inputMode="tel" defaultValue={b.phone ?? ""} />
         <Field label="Dirección" name="address" defaultValue={b.address ?? ""} placeholder="Av. San Martín 1234, Godoy Cruz" />
-        <Field label="Instagram" name="instagram" defaultValue={b.instagram ? `@${b.instagram}` : ""} placeholder="@tubarberia" />
+        <Field label="Instagram" name="instagram" defaultValue={b.instagram ? `@${b.instagram}` : ""} placeholder="@tunegocio" />
         <label className="block">
           <span className="label">Presentación (opcional)</span>
           <textarea className="field" name="description" rows={2} maxLength={280} defaultValue={b.description ?? ""} placeholder="Cortes clásicos y fade. Atendemos con turno." />

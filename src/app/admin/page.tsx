@@ -74,7 +74,7 @@ async function AdminContent() {
             </Link>
           ) : (
             <Link href="/onboarding" className="whitespace-nowrap rounded-full border border-neutral-300 px-4 py-2 font-medium">
-              Crear barbería de prueba
+              Crear negocio de prueba
             </Link>
           )}
         </div>

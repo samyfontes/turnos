@@ -8,7 +8,7 @@ import { acceptPendingInvite } from "@/lib/team";
 import { OnboardingForm } from "./onboarding-form";
 import { BRAND_NAME } from "@/lib/brand";
 
-export const metadata = { title: "Creá tu barbería" };
+export const metadata = { title: "Creá tu negocio" };
 
 async function OnboardingPageContent() {
   await io(); // lo que sigue (DB, reloj) es por request: fuera del static shell

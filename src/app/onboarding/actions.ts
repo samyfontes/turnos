@@ -11,7 +11,7 @@ const TRIAL_DAYS = 14;
 const DEFAULT_PRICE_ARS = 20000;
 
 const schema = z.object({
-  name: z.string().trim().min(2, "Poné el nombre de tu barbería").max(60),
+  name: z.string().trim().min(2, "Poné el nombre de tu negocio").max(60),
   ownerName: z.string().trim().min(2, "Poné tu nombre").max(40),
   phone: z.string().trim().optional(),
   address: z.string().trim().max(120).optional(),
@@ -20,7 +20,7 @@ const schema = z.object({
 export type OnboardingState = { error?: string } | undefined;
 
 async function uniqueSlug(name: string) {
-  const base = slugify(name) || "barberia";
+  const base = slugify(name) || "negocio";
   for (let i = 0; i < 50; i++) {
     const slug = i === 0 ? base : `${base}-${i + 1}`;
     if (RESERVED_SLUGS.has(slug)) continue;

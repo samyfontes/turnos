@@ -71,9 +71,9 @@ async function EquipoPageContent() {
         <Card>
           <h2 className="font-semibold">Acceso de tu equipo a la app</h2>
           <p className="mt-1 text-sm text-neutral-500">
-            Invitá a cada barbero con su email (abajo, en su tarjeta). Ve sus turnos, marca si vinieron, carga turnos y bloquea sus días. No ve
+            Invitá a cada profesional con su email (abajo, en su tarjeta). Ve sus turnos, marca si vinieron, carga turnos y bloquea sus días. No ve
             servicios, precios del local, ajustes ni tu plan.
-            {withAccess > 0 && ` Hoy ${withAccess === 1 ? "1 barbero tiene" : `${withAccess} barberos tienen`} acceso.`}
+            {withAccess > 0 && ` Hoy ${withAccess === 1 ? "1 profesional tiene" : `${withAccess} profesionales tienen`} acceso.`}
           </p>
           <form action={setStaffSeeAllAction} className="mt-3 flex items-start justify-between gap-3 rounded-lg bg-neutral-50 p-3">
             <span className="text-sm">
@@ -91,11 +91,11 @@ async function EquipoPageContent() {
           </form>
         </Card>
       )}
-      {!isOwner && staff.length === 0 && <Card className="text-sm text-neutral-500">Tu usuario no está vinculado a ningún barbero. Avisale al dueño.</Card>}
+      {!isOwner && staff.length === 0 && <Card className="text-sm text-neutral-500">Tu usuario no está vinculado a ningún profesional. Avisale al dueño.</Card>}
       {isOwner && (
       <Card>
         <h2 className="font-semibold">Feriados y cierres del local</h2>
-        <p className="mb-3 text-sm text-neutral-500">Esos días nadie puede reservar, con ningún barbero.</p>
+        <p className="mb-3 text-sm text-neutral-500">Esos días nadie puede reservar, con ningún profesional.</p>
         {closures.length > 0 && (
           <ul className="mb-4 space-y-2 text-sm">
             {closures.map((c) => (

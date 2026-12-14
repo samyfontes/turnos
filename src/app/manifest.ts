@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: BRAND_NAME,
     short_name: BRAND_NAME,
-    description: "Agenda de turnos para tu barbería",
+    description: "Agenda de turnos para tu negocio",
     start_url: "/panel",
     display: "standalone",
     background_color: "#f7f7f5",

@@ -146,7 +146,7 @@ export function LoginForm({
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="vos@tubarberia.com"
+          placeholder="vos@tunegocio.com"
           readOnly={codeSent}
         />
         {codeSent && (

@@ -15,7 +15,7 @@ export default function TerminosPage() {
       <H2>1. Qué es {BRAND_NAME}</H2>
       <p>
         Una herramienta para que un negocio publique su agenda, reciba reservas, envíe recordatorios y, si quiere, cobre una seña con
-        Mercado Pago. {BRAND_NAME} no presta los servicios que se reservan (cortes, etc.): esos los presta cada negocio, que es el único
+        Mercado Pago. {BRAND_NAME} no presta los servicios que se reservan (cortes, tratamientos, etc.): esos los presta cada negocio, que es el único
         responsable de su calidad, precio y cumplimiento.
       </p>
 

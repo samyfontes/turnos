@@ -32,7 +32,7 @@ export async function saveSettings(_: SettingsState, formData: FormData): Promis
   const taken = await db.business.findFirst({ where: { slug, id: { not: business.id } }, select: { id: true } });
   if (taken) return { error: "Ese link ya lo usa otro negocio" };
   const instagram = d.instagram ? normalizeInstagram(d.instagram) : null;
-  if (d.instagram && !instagram) return { error: "El Instagram no parece válido (poné tu usuario, ej. @barberia)" };
+  if (d.instagram && !instagram) return { error: "El Instagram no parece válido (poné tu usuario, ej. @tunegocio)" };
   const phone = d.phone ? normalizeArPhone(d.phone) : null;
   if (d.phone && !phone) return { error: "El teléfono no parece válido" };
 
