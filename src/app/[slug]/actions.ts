@@ -6,6 +6,7 @@ import { BookingError, createBooking } from "@/lib/bookings";
 import { createBookingToken } from "@/lib/signed-links";
 import { startDepositCheckout } from "@/lib/mercadopago/deposits";
 import { clientIp, enforce, LIMITS, RateLimitError } from "@/lib/rate-limit";
+import { publicBooking } from "@/lib/billing";
 
 export type PublicBookingState = { error?: string; slotTaken?: boolean } | undefined;
 
@@ -24,8 +25,14 @@ export async function bookPublic(_: PublicBookingState, formData: FormData): Pro
   const parsed = schema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const d = parsed.data;
-  const business = await db.business.findUnique({ where: { slug: d.slug }, select: { id: true } });
+  const business = await db.business.findUnique({
+    where: { slug: d.slug },
+    select: { id: true, subscription: { select: { status: true, trialEndsAt: true, currentPeriodEnd: true } } },
+  });
   if (!business) return { error: "Negocio no encontrado" };
+  if (!publicBooking(business.subscription, new Date()).open) {
+    return { error: "Este negocio no está tomando turnos online por ahora. Escribile para coordinar." };
+  }
 
   try {
     const ip = await clientIp();

@@ -5,6 +5,7 @@ import { requireBusiness } from "@/lib/tenant";
 import { requestTime } from "@/lib/time";
 import { PanelNav, PanelNavView } from "./panel-nav";
 import { billingState } from "@/lib/billing";
+import { BillingBanner } from "./billing-banner";
 
 /** Parte del header que depende de la sesión: va detrás de Suspense para no bloquear el layout. */
 async function BusinessBar() {
@@ -65,6 +66,9 @@ export default function PanelLayout({ children }: LayoutProps<"/panel">) {
           <RoleNav variant="top" />
         </Suspense>
       </header>
+      <Suspense fallback={null}>
+        <BillingBanner />
+      </Suspense>
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-5">{children}</main>
       <Suspense fallback={<PanelNavView variant="bottom" path={null} role={null} />}>
         <RoleNav variant="bottom" />

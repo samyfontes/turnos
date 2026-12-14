@@ -110,6 +110,10 @@ async function AdminContent() {
                       {r.billing === "ACTIVE" && r.currentPeriodEnd && ` hasta ${fmtDate(r.currentPeriodEnd)}`}
                     </span>
                     <span className={`rounded-full px-2 py-0.5 ${hl.cls}`}>{hl.text}</span>
+                    {!r.publicBooking.open && <span className="rounded-full bg-red-600 px-2 py-0.5 text-white">Página pausada</span>}
+                    {r.publicBooking.open && r.publicBooking.pausesAt && (
+                      <span className="rounded-full bg-red-100 px-2 py-0.5 text-red-700">Se pausa el {fmtDate(r.publicBooking.pausesAt)}</span>
+                    )}
                     {r.mpConnected && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-sky-800">MP</span>}
                   </div>
                 </div>

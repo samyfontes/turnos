@@ -24,7 +24,7 @@ const DAY = 86_400_000;
 
 export type Health = "SETUP" | "NEW" | "COLD" | "ACTIVE";
 export { billingState, type BillingState } from "./billing";
-import { billingState } from "./billing";
+import { billingState, publicBooking } from "./billing";
 import { DEMO_SLUGS } from "./demo";
 
 export async function getAdminOverview(now = new Date()) {
@@ -83,6 +83,8 @@ export async function getAdminOverview(now = new Date()) {
       createdAt: b.createdAt,
       ownerEmails: b.memberships.map((m) => m.user.email),
       billing,
+      /** Página pública: abierta, o cuándo se pausa / se pausó por falta de pago */
+      publicBooking: publicBooking(b.subscription, now),
       trialDaysLeft,
       trialEndsAt: b.subscription?.trialEndsAt ?? null,
       currentPeriodEnd: b.subscription?.currentPeriodEnd ?? null,

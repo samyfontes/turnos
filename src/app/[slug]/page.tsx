@@ -13,6 +13,7 @@ import { Card, ars } from "@/components/ui";
 import { BookingForm } from "./booking-form";
 import { BRAND_NAME } from "@/lib/brand";
 import { LegalLinks } from "@/components/legal";
+import { publicBooking } from "@/lib/billing";
 
 type Props = PageProps<"/[slug]">;
 
@@ -21,6 +22,7 @@ async function load(slug: string) {
     where: { slug },
     include: {
       mpAccount: { select: { id: true } },
+      subscription: { select: { status: true, trialEndsAt: true, currentPeriodEnd: true } },
       services: { where: { active: true, staff: { some: { staff: { active: true } } } }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
       staff: {
         where: { active: true },
@@ -70,6 +72,8 @@ async function PublicBookingPageContent({ params, searchParams }: Props) {
   const sp = await searchParams;
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
   const tz = business.timezone;
+  // Prueba o pago vencido hace más de 7 días (o baja): la página se pausa, sin perder la info de contacto
+  const booking = publicBooking(business.subscription, new Date());
   // La seña solo se pide si el negocio conectó Mercado Pago (igual que en createBooking)
   const depositOf = (s: { depositArs: number }) => (business.mpAccount ? s.depositArs : 0);
 
@@ -151,6 +155,8 @@ async function PublicBookingPageContent({ params, searchParams }: Props) {
         </div>
       </header>
 
+      {booking.open ? (
+      <>
       {/* Paso 1: servicio */}
       <section className="mb-4">
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-neutral-400">1. Servicio</h2>
@@ -286,6 +292,21 @@ async function PublicBookingPageContent({ params, searchParams }: Props) {
       )}
       {hourParam && !chosenSlot && service && date && (
         <p className="text-sm text-red-700">Ese horario ya no está disponible. Elegí otro.</p>
+      )}
+
+      </>
+      ) : (
+        <Card className="text-center">
+          <p className="font-semibold">Por ahora no se pueden sacar turnos online.</p>
+          <p className="mt-1 text-sm text-neutral-600">
+            {business.phone ? "Escribile al negocio por WhatsApp para coordinar tu turno." : "Comunicate con el negocio para coordinar tu turno."}
+          </p>
+          {business.phone && (
+            <a href={whatsappLink(business.phone)} target="_blank" rel="noreferrer" className="mt-3 inline-block rounded-xl bg-emerald-600 px-4 py-2 font-medium text-white">
+              Escribir por WhatsApp
+            </a>
+          )}
+        </Card>
       )}
 
       <footer className="mt-10 text-center text-xs text-neutral-400">
