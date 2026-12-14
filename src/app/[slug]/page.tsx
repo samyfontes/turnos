@@ -22,7 +22,7 @@ async function load(slug: string) {
     where: { slug },
     include: {
       mpAccount: { select: { id: true } },
-      subscription: { select: { status: true, trialEndsAt: true, currentPeriodEnd: true } },
+      subscription: { select: { status: true, trialEndsAt: true, currentPeriodEnd: true, pausedAt: true } },
       services: { where: { active: true, staff: { some: { staff: { active: true } } } }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
       staff: {
         where: { active: true },

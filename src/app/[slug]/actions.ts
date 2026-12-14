@@ -27,7 +27,7 @@ export async function bookPublic(_: PublicBookingState, formData: FormData): Pro
   const d = parsed.data;
   const business = await db.business.findUnique({
     where: { slug: d.slug },
-    select: { id: true, subscription: { select: { status: true, trialEndsAt: true, currentPeriodEnd: true } } },
+    select: { id: true, subscription: { select: { status: true, trialEndsAt: true, currentPeriodEnd: true, pausedAt: true } } },
   });
   if (!business) return { error: "Negocio no encontrado" };
   if (!publicBooking(business.subscription, new Date()).open) {

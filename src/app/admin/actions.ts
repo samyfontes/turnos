@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { extendTrial, markPaid, requireAdmin, setPrice } from "@/lib/admin";
+import { cancelBusiness, extendTrial, markPaid, pauseBusiness, reactivateBusiness, requireAdmin, setPrice } from "@/lib/admin";
 
 const id = z.string().min(1);
 
@@ -21,5 +21,23 @@ export async function setPriceAction(formData: FormData) {
   await requireAdmin();
   const price = z.coerce.number().int().min(0).max(1_000_000).parse(String(formData.get("priceArs") ?? "").replace(/\D/g, ""));
   await setPrice(id.parse(formData.get("businessId")), price);
+  revalidatePath("/admin");
+}
+
+export async function pauseAction(formData: FormData) {
+  await requireAdmin();
+  await pauseBusiness(id.parse(formData.get("businessId")));
+  revalidatePath("/admin");
+}
+
+export async function cancelAction(formData: FormData) {
+  await requireAdmin();
+  await cancelBusiness(id.parse(formData.get("businessId")));
+  revalidatePath("/admin");
+}
+
+export async function reactivateAction(formData: FormData) {
+  await requireAdmin();
+  await reactivateBusiness(id.parse(formData.get("businessId")));
   revalidatePath("/admin");
 }

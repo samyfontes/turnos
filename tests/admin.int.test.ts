@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { extendTrial, getAdminOverview, isAdminEmail, markPaid } from "@/lib/admin";
-import { billingState } from "@/lib/billing";
+import { cancelBusiness, extendTrial, getAdminOverview, isAdminEmail, markPaid, pauseBusiness, reactivateBusiness } from "@/lib/admin";
+import { billingState, publicBooking } from "@/lib/billing";
 
 const NOW = new Date("2026-12-10T12:00:00Z");
 const DAY = 86_400_000;
@@ -87,5 +87,38 @@ describe("admin", () => {
     const sub = await markPaid(b.id, 1, now);
     expect(sub.status).toBe("ACTIVE");
     expect(sub.currentPeriodEnd!.toISOString().slice(0, 10)).toBe("2027-01-24");
+  });
+
+  it("pausar ya: corta la página aunque esté en prueba; reactivar o pagar la reabre", async () => {
+    const b = await biz("pausa");
+    const sub = () => db.subscription.findUniqueOrThrow({ where: { businessId: b.id } });
+    expect(publicBooking(await sub(), NOW).open).toBe(true);
+    await pauseBusiness(b.id, NOW);
+    expect(publicBooking(await sub(), NOW).open).toBe(false);
+    expect(billingState(await sub(), NOW)).toBe("TRIAL"); // sigue en prueba: solo se pausó la página
+    await reactivateBusiness(b.id);
+    expect(publicBooking(await sub(), NOW).open).toBe(true);
+    await pauseBusiness(b.id, NOW);
+    await markPaid(b.id, 1, NOW);
+    expect(publicBooking(await sub(), NOW).open).toBe(true);
+  });
+
+  it("dar de baja: pausa ya y queda como baja; reactivar vuelve al estado por fechas", async () => {
+    const enPrueba = await biz("baja-prueba");
+    await cancelBusiness(enPrueba.id);
+    let s = await db.subscription.findUniqueOrThrow({ where: { businessId: enPrueba.id } });
+    expect(billingState(s, NOW)).toBe("CANCELLED");
+    expect(publicBooking(s, NOW).open).toBe(false);
+    await reactivateBusiness(enPrueba.id);
+    s = await db.subscription.findUniqueOrThrow({ where: { businessId: enPrueba.id } });
+    expect(billingState(s, NOW)).toBe("TRIAL");
+    expect(publicBooking(s, NOW).open).toBe(true);
+
+    const pagaba = await biz("baja-pagaba");
+    await markPaid(pagaba.id, 1, NOW);
+    await cancelBusiness(pagaba.id);
+    await reactivateBusiness(pagaba.id);
+    s = await db.subscription.findUniqueOrThrow({ where: { businessId: pagaba.id } });
+    expect(billingState(s, NOW)).toBe("ACTIVE");
   });
 });

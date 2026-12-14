@@ -42,4 +42,8 @@ describe("página pública según la suscripción", () => {
     expect(publicBooking(sub("ACTIVE", daysFromNow(-30), daysFromNow(30)), NOW).open).toBe(true);
     expect(publicBooking(sub("TRIAL", daysFromNow(7)), NOW).open).toBe(true);
   });
+
+  it("pausada a mano desde el admin: cerrada aunque esté al día", () => {
+    expect(publicBooking({ ...sub("ACTIVE", daysFromNow(-30), daysFromNow(10)), pausedAt: daysFromNow(-1) }, NOW).open).toBe(false);
+  });
 });

@@ -5,7 +5,8 @@ import { Card, PageSkeleton, ars } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { whatsappLink } from "@/lib/phone";
 import { requestTime } from "@/lib/time";
-import { extendTrialAction, markPaidAction, setPriceAction } from "./actions";
+import { cancelAction, extendTrialAction, markPaidAction, pauseAction, reactivateAction, setPriceAction } from "./actions";
+import { ConfirmButton } from "./facturacion/forms";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { LogoutButton } from "../panel/ajustes/logout-button";
@@ -166,6 +167,40 @@ async function AdminContent() {
                       </a>
                     )}
                   </div>
+                  {r.billing !== "NONE" && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-neutral-100 pt-3">
+                      {r.pausedByAdmin || r.billing === "CANCELLED" ? (
+                        <form action={reactivateAction}>
+                          <input type="hidden" name="businessId" value={r.id} />
+                          <SubmitButton variant="secondary" pendingText="…">
+                            {r.billing === "CANCELLED" ? "Reactivar (deshacer baja)" : "Reactivar (sacar pausa)"}
+                          </SubmitButton>
+                        </form>
+                      ) : (
+                        <form action={pauseAction}>
+                          <input type="hidden" name="businessId" value={r.id} />
+                          <ConfirmButton
+                            message={`¿Pausar ya la página de ${r.name}? Sus clientes no van a poder reservar online hasta que la reactives o registres un pago.`}
+                            className="rounded-xl border border-red-300 px-3 py-2 font-medium text-red-700"
+                          >
+                            Pausar página ya
+                          </ConfirmButton>
+                        </form>
+                      )}
+                      {r.billing !== "CANCELLED" && (
+                        <form action={cancelAction}>
+                          <input type="hidden" name="businessId" value={r.id} />
+                          <ConfirmButton
+                            message={`¿Dar de baja a ${r.name}? Su página deja de tomar turnos y queda como baja. No se borra nada: se puede reactivar.`}
+                            className="rounded-xl px-3 py-2 font-medium text-red-700 underline"
+                          >
+                            Dar de baja
+                          </ConfirmButton>
+                        </form>
+                      )}
+                      {r.pausedByAdmin && r.billing !== "CANCELLED" && <span className="text-xs text-neutral-500">Pausada a mano.</span>}
+                    </div>
+                  )}
                 </details>
               </Card>
             </li>

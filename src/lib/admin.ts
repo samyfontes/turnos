@@ -85,6 +85,7 @@ export async function getAdminOverview(now = new Date()) {
       billing,
       /** Página pública: abierta, o cuándo se pausa / se pausó por falta de pago */
       publicBooking: publicBooking(b.subscription, now),
+      pausedByAdmin: Boolean(b.subscription?.pausedAt),
       trialDaysLeft,
       trialEndsAt: b.subscription?.trialEndsAt ?? null,
       currentPeriodEnd: b.subscription?.currentPeriodEnd ?? null,
@@ -142,7 +143,7 @@ export async function markPaid(businessId: string, months: number, now = new Dat
   return db.subscription.upsert({
     where: { businessId },
     create: { businessId, status: "ACTIVE", priceArs: 20000, trialEndsAt: now, currentPeriodEnd },
-    update: { status: "ACTIVE", currentPeriodEnd },
+    update: { status: "ACTIVE", currentPeriodEnd, pausedAt: null }, // pagar reactiva
   });
 }
 
@@ -155,8 +156,28 @@ export async function extendTrial(businessId: string, days: number, now = new Da
   return db.subscription.upsert({
     where: { businessId },
     create: { businessId, status: "TRIAL", priceArs: 20000, trialEndsAt },
-    update: { trialEndsAt },
+    update: { trialEndsAt, pausedAt: null },
   });
+}
+
+/** "Pausar página ya": corta las reservas online en el momento, sin esperar los 7 días de gracia. */
+export async function pauseBusiness(businessId: string, now = new Date()) {
+  return db.subscription.update({ where: { businessId }, data: { pausedAt: now } });
+}
+
+/** "Dar de baja": como pausar, pero queda como baja en los números. No se borra nada. */
+export async function cancelBusiness(businessId: string) {
+  return db.subscription.update({ where: { businessId }, data: { status: "CANCELLED", pausedAt: null } });
+}
+
+/**
+ * "Reactivar": deshace la pausa o la baja. Vuelve al estado que corresponde por fechas
+ * (si sigue debiendo más de 7 días, la regla automática la vuelve a pausar: ahí va "Registrar pago" o "Extender prueba").
+ */
+export async function reactivateBusiness(businessId: string) {
+  const sub = await db.subscription.findUniqueOrThrow({ where: { businessId } });
+  const status = sub.status === "CANCELLED" ? (sub.currentPeriodEnd ? "ACTIVE" : "TRIAL") : sub.status;
+  return db.subscription.update({ where: { businessId }, data: { status, pausedAt: null } });
 }
 
 export async function setPrice(businessId: string, priceArs: number) {

@@ -439,6 +439,8 @@ model Subscription {
   discountUntil    DateTime?          @db.Timestamptz(3)
   trialEndsAt      DateTime           @db.Timestamptz(3)
   currentPeriodEnd DateTime?          @db.Timestamptz(3)
+  /// Pausa manual desde el admin ("Pausar página ya"): la página pública no toma turnos aunque esté en gracia. null = sin pausa.
+  pausedAt         DateTime?          @db.Timestamptz(3)
   mpPreapprovalId  String?            @unique
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
